@@ -4,9 +4,9 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
-import 'package:sqflite/sqflite.dart' hide Transaction;
 
 import '../../core/utils/backup_encryption.dart';
+import '../../data/database/backup_tables.dart';
 import '../../data/database/database_helper.dart';
 
 class ImportSummary {
@@ -28,14 +28,14 @@ class LocalExportService {
 
   Future<String?> export() async {
     final db = await _db.database;
+    // v2: every kBackupTable under 'data' + schema_version. v1 (top-level
+    // transactions/budgets/categories/settings, no wallets) is still importable.
     final payload = <String, dynamic>{
       'feloosy_backup': true,
-      'version': 1,
-      'exported_at': DateTime.now().toIso8601String(),
-      'transactions': await db.query('transactions'),
-      'budgets': await db.query('budgets'),
-      'categories': await db.query('categories'),
-      'settings': (await db.query('app_settings')).firstOrNull,
+      'version': 2,
+      'schema_version': DatabaseHelper.schemaVersion,
+      'exported_at': DateTime.now().millisecondsSinceEpoch,
+      'data': await dumpBackupTables(db),
     };
 
     final encrypted = await BackupEncryption.encrypt(utf8.encode(jsonEncode(payload)));
@@ -59,67 +59,41 @@ class LocalExportService {
 
   /// Parses a backup file and returns counts without writing to the DB.
   Future<ImportSummary> preview(String filePath) async {
-    final data = await _parse(filePath);
-    return ImportSummary(
-      transactions: (data['transactions'] as List).length,
-      budgets: (data['budgets'] as List).length,
-      categories: (data['categories'] as List? ?? []).length,
-    );
+    return _summarize(_tablesOf(await _parse(filePath)));
   }
 
-  /// Commits the import, replacing all local transactions, budgets,
-  /// categories, and settings with the data from the backup file.
+  /// Commits the import, replacing local data with the tables in the backup
+  /// file. Tables the file doesn't contain are left untouched.
   Future<ImportSummary> commit(String filePath) async {
-    final data = await _parse(filePath);
+    final tables = _tablesOf(await _parse(filePath));
     final db = await _db.database;
-
-    await db.transaction((txn) async {
-      await txn.delete('transactions');
-      await txn.delete('budgets');
-      if (data['categories'] != null) await txn.delete('categories');
-
-      for (final row in data['transactions'] as List) {
-        await txn.insert(
-          'transactions',
-          Map<String, dynamic>.from(row as Map),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      }
-
-      for (final row in data['budgets'] as List) {
-        await txn.insert(
-          'budgets',
-          Map<String, dynamic>.from(row as Map),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      }
-
-      if (data['categories'] != null) {
-        for (final row in data['categories'] as List) {
-          await txn.insert(
-            'categories',
-            Map<String, dynamic>.from(row as Map),
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
-        }
-      }
-
-      if (data['settings'] != null) {
-        await txn.update(
-          'app_settings',
-          Map<String, dynamic>.from(data['settings'] as Map),
-          where: 'id = ?',
-          whereArgs: [1],
-        );
-      }
-    });
-
-    return ImportSummary(
-      transactions: (data['transactions'] as List).length,
-      budgets: (data['budgets'] as List).length,
-      categories: (data['categories'] as List? ?? []).length,
-    );
+    await db.transaction((txn) => restoreBackupTables(txn, tables));
+    return _summarize(tables);
   }
+
+  /// Normalises v1 and v2 files to a {table: rows} map.
+  Map<String, dynamic> _tablesOf(Map<String, dynamic> data) {
+    if ((data['version'] as int? ?? 0) >= 2) {
+      return data['data'] as Map<String, dynamic>;
+    }
+    // v1: no accounts — restoreBackupTables recreates placeholder wallets for
+    // any account ids the transactions reference that don't exist here.
+    final settings = data['settings'] as Map?;
+    return {
+      'transactions': data['transactions'] as List? ?? const [],
+      'budgets': data['budgets'] as List? ?? const [],
+      if (data['categories'] != null) 'categories': data['categories'],
+      if (settings != null) 'app_settings': [
+        {...settings, 'id': 1},
+      ],
+    };
+  }
+
+  ImportSummary _summarize(Map<String, dynamic> tables) => ImportSummary(
+        transactions: (tables['transactions'] as List? ?? const []).length,
+        budgets: (tables['budgets'] as List? ?? const []).length,
+        categories: (tables['categories'] as List? ?? const []).length,
+      );
 
   // ── Internal ─────────────────────────────────────────────────────────────
 
@@ -148,9 +122,11 @@ class LocalExportService {
       throw const FormatException('Not a FELOOSY backup file.');
     }
     final version = data['version'] as int? ?? 0;
-    if (version > 1) {
-      throw FormatException(
-          'Backup version $version is not supported by this app version.');
+    final schema = data['schema_version'] as int? ?? 0;
+    if (version > 2 || schema > DatabaseHelper.schemaVersion) {
+      throw const FormatException(
+          'This backup was made by a newer version of FELOOSY. '
+          'Update the app to import it.');
     }
     return data;
   }

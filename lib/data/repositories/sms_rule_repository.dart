@@ -8,19 +8,18 @@ class SmsRuleRepository {
   Future<List<SmsRule>> getAll() async {
     final db = await _db.database;
     final rows = await db.query('sms_rules', orderBy: 'created_at ASC');
-    final rules = <SmsRule>[];
-    for (final row in rows) {
-      final ruleId = row['id'] as int;
-      final accountRows = await db.query(
-        'sms_rule_accounts',
-        columns: ['account_id'],
-        where: 'sms_rule_id = ?',
-        whereArgs: [ruleId],
-      );
-      final accountIds = accountRows.map((r) => r['account_id'] as int).toList();
-      rules.add(SmsRule.fromMap(row, accountIds: accountIds));
+    // One query for all links instead of one per rule — runs on every SMS.
+    final accountIdsByRule = <int, List<int>>{};
+    for (final link in await db.query('sms_rule_accounts',
+        columns: ['sms_rule_id', 'account_id'], orderBy: 'id')) {
+      (accountIdsByRule[link['sms_rule_id'] as int] ??= [])
+          .add(link['account_id'] as int);
     }
-    return rules;
+    return [
+      for (final row in rows)
+        SmsRule.fromMap(row,
+            accountIds: accountIdsByRule[row['id'] as int] ?? []),
+    ];
   }
 
   Future<SmsRule?> getById(int id) async {

@@ -22,11 +22,11 @@ import '../../data/models/app_settings.dart';
 import '../../providers/budget_provider.dart';
 import '../../providers/categories_provider.dart';
 import '../../providers/google_auth_provider.dart';
+import '../../providers/notification_access_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/transactions_provider.dart';
 import '../../providers/accounts_provider.dart';
 import '../../providers/access_tier_provider.dart';
-import '../../providers/purchase_provider.dart';
 import '../../providers/trial_provider.dart';
 
 const _languages = [
@@ -45,7 +45,7 @@ class SettingsScreen extends ConsumerWidget {
 
     final body = settingsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Error: $e')),
+      error: (e, _) => Center(child: Text(context.l10n.errorGeneric('$e'))),
       data: (settings) =>
           _SettingsBody(settings: settings, isModal: isModal),
     );
@@ -132,8 +132,14 @@ class _SettingsBody extends ConsumerWidget {
         if (Platform.isAndroid) ...[
           _SectionHeader(l10n.settingsAutomations),
           const _SmsToggleTile(),
-          if (settings.smsOptIn) const _SmsRulesTile(),
-          if (settings.smsOptIn) const _BatteryOptimizationTile(),
+          const _BankNotificationsTile(),
+          if (ref.watch(notificationAccessProvider).value ?? false)
+            const _BankAppsTile(),
+          if (settings.smsOptIn ||
+              (ref.watch(notificationAccessProvider).value ?? false)) ...[
+            const _SmsRulesTile(),
+            const _BatteryOptimizationTile(),
+          ],
         ],
 
         _SectionHeader(l10n.settingsAbout),
@@ -526,6 +532,178 @@ class _SmsToggleTile extends ConsumerWidget {
   }
 }
 
+// ── Bank app notifications tile ───────────────────────────────────────────────
+
+/// Access is granted in system settings, so this tile shows the state and
+/// opens that screen after the in-app disclosure (required before asking).
+class _BankNotificationsTile extends ConsumerWidget {
+  const _BankNotificationsTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final enabled = ref.watch(notificationAccessProvider).value ?? false;
+
+    return SwitchListTile(
+      title: Text(l10n.notifToggleLabel),
+      subtitle: Text(enabled ? l10n.notifToggleOn : l10n.notifToggleOff),
+      value: enabled,
+      onChanged: (turnOn) async {
+        if (turnOn) {
+          final accepted = await showDialog<bool>(
+            context: context,
+            builder: (c) => AlertDialog(
+              title: Text(c.l10n.notifTermsTitle),
+              content: Text(c.l10n.notifTermsBody),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(c).pop(false),
+                  child: Text(c.l10n.cancel),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(c).pop(true),
+                  child: Text(c.l10n.smsTermsEnable),
+                ),
+              ],
+            ),
+          );
+          if (accepted != true) return;
+        }
+        // Turning off is also done in system settings — apps can't revoke it.
+        await openNotificationAccessSettings();
+      },
+    );
+  }
+}
+
+/// Opens the picker of installed apps; only the picked apps' notifications
+/// are ever read (filtered natively in BankNotificationListener).
+class _BankAppsTile extends ConsumerWidget {
+  const _BankAppsTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final count = ref.watch(selectedBankAppsProvider).value?.length ?? 0;
+    return _SettingsRow(
+      title: l10n.notifAppsLabel,
+      subtitle: count == 0 ? l10n.notifAppsNone : l10n.notifAppsCount(count),
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (_) => const _BankAppsSheet(),
+      ),
+    );
+  }
+}
+
+class _BankAppsSheet extends ConsumerStatefulWidget {
+  const _BankAppsSheet();
+
+  @override
+  ConsumerState<_BankAppsSheet> createState() => _BankAppsSheetState();
+}
+
+class _BankAppsSheetState extends ConsumerState<_BankAppsSheet> {
+  List<({String package, String label})>? _apps;
+  Set<String> _selected = {};
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final apps = await listLaunchableApps();
+    final selected = await ref.read(selectedBankAppsProvider.future);
+    if (!mounted) return;
+    setState(() {
+      _selected = {...selected};
+      // Picked apps first, sorted once so rows don't jump while ticking.
+      _apps = [
+        ...apps.where((a) => selected.contains(a.package)),
+        ...apps.where((a) => !selected.contains(a.package)),
+      ];
+    });
+  }
+
+  Future<void> _toggle(String package, bool on) async {
+    setState(() => on ? _selected.add(package) : _selected.remove(package));
+    await setSelectedBankApps(_selected);
+    ref.invalidate(selectedBankAppsProvider);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final cs = Theme.of(context).colorScheme;
+    final q = _query.trim().toLowerCase();
+    final visible = _apps
+        ?.where((a) => q.isEmpty || a.label.toLowerCase().contains(q))
+        .toList();
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.8,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      expand: false,
+      builder: (ctx, scrollController) => Column(
+        children: [
+          const SizedBox(height: 8),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: cs.outlineVariant,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Text(l10n.notifAppsTitle,
+                style: Theme.of(context).textTheme.titleMedium),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(
+                hintText: l10n.notifAppsSearch,
+                prefixIcon: const Icon(Icons.search),
+                isDense: true,
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: visible == null
+                ? const Center(child: CircularProgressIndicator())
+                : ListView.builder(
+                    controller: scrollController,
+                    itemCount: visible.length,
+                    itemBuilder: (_, i) {
+                      final app = visible[i];
+                      return CheckboxListTile(
+                        title: Text(app.label),
+                        subtitle: Text(app.package,
+                            style: TextStyle(color: cs.onSurfaceVariant)),
+                        value: _selected.contains(app.package),
+                        onChanged: (v) => _toggle(app.package, v ?? false),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SmsTermsDialog extends StatelessWidget {
   const _SmsTermsDialog();
 
@@ -555,9 +733,7 @@ class _SmsRulesTile extends ConsumerWidget {
   const _SmsRulesTile();
 
   void _navigate(BuildContext context, WidgetRef ref) {
-    final isPro =
-        ref.read(purchaseProvider).asData?.value ?? AppFlavor.isDev;
-    if (!isPro) {
+    if (!ref.read(accessTierProvider).hasSms) {
       context.push('/paywall');
       return;
     }
@@ -644,9 +820,6 @@ class _BatteryOptimizationTileState extends State<_BatteryOptimizationTile>
 class _AppearanceSection extends ConsumerWidget {
   final AppSettings settings;
   const _AppearanceSection({required this.settings});
-
-  // Labels resolved in build() from l10n
-  static const _segmentValues = ['light', 'system', 'dark'];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

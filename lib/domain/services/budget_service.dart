@@ -1,3 +1,4 @@
+import '../../data/models/account.dart';
 import '../../data/models/app_settings.dart';
 import '../../data/models/transaction.dart';
 import '../entities/budget_period.dart';
@@ -10,6 +11,7 @@ class BudgetService {
     required AppSettings settings,
     required BudgetPeriod period,
     double carryOverAmount = 0.0,
+    Account? account,
   }) {
     double totalExpenses = 0;
     double totalIncome = 0;
@@ -27,9 +29,12 @@ class BudgetService {
       carryOverAmount: carryOverAmount,
       totalExpenses: totalExpenses,
       totalIncome: totalIncome,
-      currencyCode: settings.currencyCode,
-      currencySymbol: settings.currencySymbol,
-      currencySymbolLeading: settings.currencySymbolLeading,
+      // The wallet's own currency when summarising one wallet; the app-level
+      // default otherwise.
+      currencyCode: account?.currencyCode ?? settings.currencyCode,
+      currencySymbol: account?.currencySymbol ?? settings.currencySymbol,
+      currencySymbolLeading:
+          account?.currencySymbolLeading ?? settings.currencySymbolLeading,
       period: period,
       transactionCount: transactions.length,
     );

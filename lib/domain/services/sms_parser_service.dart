@@ -29,12 +29,44 @@ class SmsParserService {
       r'|AUD|NZD'
       // Europe (non-EUR)
       r'|CHF|SEK|NOK|DKK|PLN|CZK|HUF|TRY|RON|BGN|HRK|RSD|UAH|RUB|GEL'
-      // Regional shorthands (case-insensitive matching)
-      r'|LE|SR|KD|BD|JD|Dhs?|Rs\.?|KSh|RM|Rp|Tk|TL|R\$';
+      // Arabic currency names/abbreviations used by MENA bank SMS
+      r'|ج\.?\s?م|جنيه|د\.?\s?إ|درهم|ر\.?\s?س|ريال|د\.?\s?ك|دينار';
+
+  // Regional shorthands (case-insensitive matching). Kept apart from the codes
+  // above: glued to digits they look like reference IDs ("Ref TL4471",
+  // "Txn ID RM20391"), so before an amount they need a space or their own
+  // trailing "." / "$" ("Rs 500", "Rs.500", "R$50").
+  static const _shorthandCodes =
+      r'LE|SR|KD|BD|JD|Dhs?|Rs\.?|KSh|RM|Rp|Tk|TL|R\$';
+
+  // A currency code must not be the tail of a longer Latin word — otherwise
+  // "SALE 50" reads as LE 50 and "BARS 20" as Rs 20.
+  static const _notAfterLetter = r'(?<![A-Za-z])';
 
   // Amounts may carry commas as thousands separators (e.g. "16,000.00").
   // Decimal part is 1–3 digits: KWD, BHD, JOD, TND denominate to 3 d.p. (fils).
-  static const _amountPattern = r'[\d,]+(?:\.\d{1,3})?';
+  // Must start with a digit so a stray comma is never taken as an amount.
+  static const _amountPattern = r'\d[\d,]*(?:\.\d{1,3})?';
+
+  /// Maps Arabic-Indic (٠-٩) and Extended Arabic-Indic (۰-۹) digits to ASCII,
+  /// and the Arabic decimal/thousands separators (٫ ٬) to '.' and ','.
+  static String normalizeDigits(String s) {
+    final out = StringBuffer();
+    for (final r in s.runes) {
+      if (r >= 0x0660 && r <= 0x0669) {
+        out.writeCharCode(0x30 + r - 0x0660);
+      } else if (r >= 0x06F0 && r <= 0x06F9) {
+        out.writeCharCode(0x30 + r - 0x06F0);
+      } else if (r == 0x066B) {
+        out.write('.');
+      } else if (r == 0x066C) {
+        out.write(',');
+      } else {
+        out.writeCharCode(r);
+      }
+    }
+    return out.toString();
+  }
 
   /// Extracts the most prominent monetary amount from an SMS body.
   ///
@@ -48,10 +80,11 @@ class SmsParserService {
   /// Use this when bulk-scanning historical SMS to avoid false positives from
   /// timestamps, reference numbers, and other incidental decimal values.
   static double? extractAmount(
-    String body, {
+    String rawBody, {
     String? customRegex,
     bool requireCurrencyCode = false,
   }) {
+    final body = normalizeDigits(rawBody);
     if (customRegex != null && customRegex.isNotEmpty) {
       try {
         final match = RegExp(customRegex).firstMatch(body);
@@ -67,27 +100,24 @@ class SmsParserService {
 
     // Pattern 1: CURRENCY AMOUNT
     // Covers: "AED 50.00", "AED50.00", "AED 16,000.00", "AED16,000.00",
-    //         "AED16000.00", "AED 160000.00", "KD 25.000", "LE500", "SR 1,250"
+    //         "AED16000.00", "AED 160000.00", "KD 25.000", "LE 500", "SR 1,250"
     final p1 = RegExp(
-      '(?:$_currencyCodes)\\s*($_amountPattern)',
+      '$_notAfterLetter(?:(?:$_currencyCodes)\\s*'
+      '|(?:$_shorthandCodes)(?:\\s+|(?<=[.\$])\\s*))($_amountPattern)',
       caseSensitive: false,
     );
-    final m1 = p1.firstMatch(body);
-    if (m1 != null) {
-      return double.tryParse(m1.group(1)!.replaceAll(',', ''));
-    }
+    final v1 = _parseGroup(p1.firstMatch(body));
+    if (v1 != null) return v1;
 
     // Pattern 2: AMOUNT CURRENCY
     // Covers: "150.00 EGP", "1,500.000 KWD", "250AED", "5,000 Rs."
     // (?!\w) prevents matching currency code mid-word (e.g. "SAED" won't grab "AED")
     final p2 = RegExp(
-      '($_amountPattern)\\s*(?:$_currencyCodes)(?!\\w)',
+      '($_amountPattern)\\s*(?:$_currencyCodes|$_shorthandCodes)(?!\\w)',
       caseSensitive: false,
     );
-    final m2 = p2.firstMatch(body);
-    if (m2 != null) {
-      return double.tryParse(m2.group(1)!.replaceAll(',', ''));
-    }
+    final v2 = _parseGroup(p2.firstMatch(body));
+    if (v2 != null) return v2;
 
     // Pattern 3: Fallback — any decimal with exactly 2 d.p.
     // Skipped when requireCurrencyCode = true to avoid matching timestamps
@@ -102,6 +132,9 @@ class SmsParserService {
 
     return null;
   }
+
+  static double? _parseGroup(RegExpMatch? m) =>
+      m == null ? null : double.tryParse(m.group(1)!.replaceAll(',', ''));
 
   // Promotional / marketing sender IDs. Carriers across MENA and South Asia
   // prefix advertising sender IDs with "AD-" (e.g. "AD-CIB", "AD-EMIRATESNBD"),
@@ -130,17 +163,26 @@ class SmsParserService {
   static bool isIgnoredSender(String sender) =>
       _ignoredSenderPattern.hasMatch(sender.trim());
 
-  /// Returns the first active rule whose keyword appears in [body]
-  /// (case-insensitive). Normalises whitespace before matching so that
-  /// multi-word keywords like "HAWA ELSHAM" are not broken by double spaces,
-  /// non-breaking spaces, or other Unicode whitespace variants in SMS bodies.
+  /// Returns the active rule whose keyword appears in [body]
+  /// (case-insensitive). When several match, the longest keyword wins, so a
+  /// specific rule ("Uber Eats") beats a general one ("Uber") regardless of
+  /// which was created first; ties keep list order. Normalises whitespace
+  /// before matching so that multi-word keywords like "HAWA ELSHAM" are not
+  /// broken by double spaces, non-breaking spaces, or other Unicode whitespace
+  /// variants in SMS bodies.
   static SmsRule? matchRule(String body, List<SmsRule> rules) {
     final lower = body.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    SmsRule? best;
+    var bestLength = 0;
     for (final rule in rules) {
       final keyword = rule.keyword.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
-      if (lower.contains(keyword)) return rule;
+      if (keyword.isEmpty) continue;
+      if (keyword.length > bestLength && lower.contains(keyword)) {
+        best = rule;
+        bestLength = keyword.length;
+      }
     }
-    return null;
+    return best;
   }
 
   // Compiled once. Matches the "at VENDOR" construct found in bank transaction

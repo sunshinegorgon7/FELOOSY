@@ -39,11 +39,10 @@ final budgetSummaryProvider = FutureProvider<BudgetSummary>((ref) async {
     final monthStartDay = ref.read(effectiveMonthStartDayProvider);
     final changed = await CarryOverService.generateIfNeeded(
       account: account,
-      period: period,
       monthStartDay: monthStartDay,
       txRepo: txRepo,
       budgetRepo: budgetRepo,
-      settings: settings,
+      accountRepo: ref.read(accountRepositoryProvider),
     );
     if (changed) {
       // Refresh the transaction list so the synced carry-over appears there too.
@@ -77,5 +76,6 @@ final budgetSummaryProvider = FutureProvider<BudgetSummary>((ref) async {
     settings: settings,
     period: period,
     carryOverAmount: carryOverNet,
+    account: account,
   );
 });

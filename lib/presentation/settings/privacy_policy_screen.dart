@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../app/app_theme.dart';
+import '../../core/extensions/localizations_extension.dart';
 
 class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
@@ -10,7 +11,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: cs.surface,
-      appBar: AppBar(title: const Text('Privacy Policy')),
+      appBar: AppBar(title: Text(context.l10n.settingsPrivacyPolicy)),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           20,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -22,12 +24,34 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   bool _restoring = false;
   String? _price;
   late final bool _wasProOnOpen;
+  StreamSubscription<PurchaseEvent>? _purchaseEvents;
 
   @override
   void initState() {
     super.initState();
     _wasProOnOpen = ref.read(accessTierProvider) == AccessTier.pro;
     _loadPrices();
+    _purchaseEvents =
+        ref.read(purchaseProvider.notifier).events.listen(_onPurchaseEvent);
+  }
+
+  @override
+  void dispose() {
+    _purchaseEvents?.cancel();
+    super.dispose();
+  }
+
+  void _onPurchaseEvent(PurchaseEvent event) {
+    if (!mounted) return;
+    final l10n = context.l10n;
+    final cs = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(switch (event) {
+        PurchaseEvent.pending => l10n.paywallPurchasePending,
+        PurchaseEvent.failed => l10n.paywallPurchaseFailed,
+      }),
+      backgroundColor: event == PurchaseEvent.failed ? cs.error : null,
+    ));
   }
 
   Future<void> _loadPrices() async {
@@ -55,8 +79,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     setState(() => _restoring = true);
     try {
       await ref.read(purchaseProvider.notifier).restore();
-      await Future.delayed(const Duration(seconds: 2));
-      final purchased = ref.read(purchaseProvider).asData?.value ?? false;
+      final purchased = await _awaitPurchased(const Duration(seconds: 15));
       if (mounted && !purchased) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(context.l10n.paywallNoRestoreFound),
@@ -74,6 +97,23 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     }
   }
 
+  /// Restored purchases arrive later on the store stream; resolve as soon as
+  /// the provider flips to true instead of guessing a fixed delay.
+  Future<bool> _awaitPurchased(Duration timeout) {
+    if (ref.read(purchaseProvider).asData?.value ?? false) {
+      return Future.value(true);
+    }
+    final done = Completer<bool>();
+    final sub = ref.listenManual(purchaseProvider, (_, next) {
+      if ((next.asData?.value ?? false) && !done.isCompleted) {
+        done.complete(true);
+      }
+    });
+    return done.future
+        .timeout(timeout, onTimeout: () => false)
+        .whenComplete(sub.close);
+  }
+
   void _showLicenseDialog() {
     final ctrl = TextEditingController();
     showDialog<void>(
@@ -83,7 +123,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         bool activating = false;
         return StatefulBuilder(
           builder: (ctx, setDS) => AlertDialog(
-            title: const Text('License Key'),
+            title: Text(context.l10n.licenseKeyTitle),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,7 +136,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 TextField(
                   controller: ctrl,
                   decoration: InputDecoration(
-                    labelText: 'License key',
+                    labelText: context.l10n.licenseKeyLabel,
                     errorText: error,
                     border: const OutlineInputBorder(),
                   ),
@@ -107,7 +147,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel'),
+                child: Text(context.l10n.cancel),
               ),
               FilledButton(
                 onPressed: activating
@@ -128,7 +168,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                         width: 18, height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text('Activate'),
+                    : Text(context.l10n.licenseActivate),
               ),
             ],
           ),

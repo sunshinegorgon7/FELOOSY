@@ -13,16 +13,23 @@ class TrialState {
   const TrialState({this.startDate, this.isOptedOut = false});
 
   bool get hasStarted => startDate != null;
-  bool get isActive =>
-      hasStarted &&
-      !isOptedOut &&
-      DateTime.now().difference(startDate!).inDays < _kTrialDays;
+
+  /// Days since the trial started, or null when the device clock reads earlier
+  /// than the recorded start (clock set back) — treated as not active, since a
+  /// negative elapsed time would otherwise keep the trial running forever.
+  int? get _elapsedDays {
+    final elapsed = DateTime.now().difference(startDate!);
+    return elapsed.isNegative ? null : elapsed.inDays;
+  }
+
+  bool get isActive {
+    if (!hasStarted || isOptedOut) return false;
+    final days = _elapsedDays;
+    return days != null && days < _kTrialDays;
+  }
+
   bool get hasExpired => hasStarted && !isActive;
-  int get daysRemaining =>
-      (hasStarted && !isOptedOut &&
-          DateTime.now().difference(startDate!).inDays < _kTrialDays)
-          ? _kTrialDays - DateTime.now().difference(startDate!).inDays
-          : 0;
+  int get daysRemaining => isActive ? _kTrialDays - _elapsedDays! : 0;
 }
 
 final trialProvider =

@@ -174,7 +174,7 @@ class InsightsService {
     if (mean <= 0) return null;
 
     final todayOnly = DateTime(today.year, today.month, today.day);
-    final sevenDaysAgo = todayOnly.subtract(const Duration(days: 7));
+    final sevenDaysAgo = DateTime(todayOnly.year, todayOnly.month, todayOnly.day - 7);
 
     DateTime? anomalyDay;
     double anomalyRatio = 0;
@@ -200,7 +200,7 @@ class InsightsService {
 
   static String _shortDayName(DateTime date, DateTime todayOnly) {
     if (date == todayOnly) return 'today';
-    if (date == todayOnly.subtract(const Duration(days: 1))) return 'yesterday';
+    if (date == DateTime(todayOnly.year, todayOnly.month, todayOnly.day - 1)) return 'yesterday';
     const names = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return names[date.weekday];
   }

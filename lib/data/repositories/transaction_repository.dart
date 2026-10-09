@@ -1,3 +1,5 @@
+import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
+import '../../domain/entities/budget_period.dart';
 import '../database/database_helper.dart';
 import '../models/transaction.dart' as model;
 
@@ -43,22 +45,23 @@ class TransactionRepository {
   }
 
   /// True when a transaction with the same account, amount and category already
-  /// exists within ±[window] of [around]. Used to stop SMS auto-creation from
-  /// duplicating a transaction the user already entered manually (or one that
-  /// was already auto-created). Mirrors the ±3-day duplicate rule used by the
-  /// bulk SMS scan importer so both paths behave consistently.
+  /// exists within ±[window] of [around]. With [manualOnly], only rows the user
+  /// typed in count — used by live SMS auto-creation so a second real purchase
+  /// of the same amount isn't mistaken for a duplicate of an earlier SMS one.
   Future<bool> hasSimilarRecent({
     required int accountId,
     required double amount,
     required String categoryUuid,
     required DateTime around,
     Duration window = const Duration(days: 3),
+    bool manualOnly = false,
   }) async {
     final db = await _db.database;
     final rows = await db.rawQuery(
       'SELECT COUNT(*) as c FROM transactions '
       'WHERE account_id = ? AND amount = ? AND category_uuid = ? '
-      'AND transaction_date >= ? AND transaction_date <= ?',
+      'AND transaction_date >= ? AND transaction_date <= ?'
+      "${manualOnly ? " AND source = 'manual'" : ''}",
       [
         accountId,
         amount,
@@ -84,7 +87,20 @@ class TransactionRepository {
       transactionDate: tx.transactionDate,
       createdAt: tx.createdAt,
       updatedAt: tx.updatedAt,
+      source: tx.source,
     );
+  }
+
+  /// Inserts [tx] unless a row with the same uuid already exists.
+  /// Returns true when a row was actually inserted.
+  Future<bool> insertIfAbsent(model.Transaction tx) async {
+    final db = await _db.database;
+    final id = await db.insert(
+      'transactions',
+      tx.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+    return id > 0;
   }
 
   Future<void> save(model.Transaction tx) async {
@@ -111,6 +127,23 @@ class TransactionRepository {
       orderBy: 'transaction_date DESC',
     );
     return rows.map(model.Transaction.fromMap).toList();
+  }
+
+  /// Distinct transaction dates only — enough to tell which periods have data,
+  /// without loading and parsing every row.
+  Future<List<DateTime>> getDistinctDates({int? accountId}) async {
+    final db = await _db.database;
+    final rows = await db.query(
+      'transactions',
+      columns: ['transaction_date'],
+      distinct: true,
+      where: accountId == null ? null : 'account_id = ?',
+      whereArgs: accountId == null ? null : [accountId],
+    );
+    return [
+      for (final r in rows)
+        DateTime.fromMillisecondsSinceEpoch(r['transaction_date'] as int),
+    ];
   }
 
   /// Returns up to 8 distinct descriptions containing [query] (case-insensitive).
@@ -153,66 +186,74 @@ class TransactionRepository {
         .toList();
   }
 
-  /// Atomically ensures the carry-over transaction for [accountId] within
-  /// [[periodStart], [periodEnd]] matches [tx]: inserts if absent, updates
-  /// the existing row in place if its amount/type has drifted from a
-  /// fresher calculation (e.g. after a formula fix or an edit to a past
-  /// period's transactions), and deletes it if [tx].amount is now zero.
-  /// Using a DB transaction prevents the race condition where two concurrent
-  /// provider builds both pass an in-memory check before either write commits.
+  /// Atomically brings the stored carry-over rows for [accountId] in line with
+  /// a fresh chain calculation, one entry per period from the anchor onwards.
+  ///
+  /// Per period: inserts the row if absent, corrects amount/type/date in place
+  /// if drifted, deletes it if the entry's amount is zero, and removes any
+  /// extra rows (e.g. left behind when month_start_day changed and two old
+  /// period starts now fall inside one period). Rows dated before
+  /// [anchorStart] are removed. One DB transaction for the whole chain, so
+  /// concurrent provider builds can't interleave writes.
   /// Returns true when the DB was actually changed.
-  Future<bool> syncCarryOver({
-    required model.Transaction tx,
+  Future<bool> syncCarryOverChain({
     required int accountId,
-    required DateTime periodStart,
-    required DateTime periodEnd,
+    required DateTime anchorStart,
+    required List<({BudgetPeriod period, model.Transaction tx})> entries,
   }) async {
     final db = await _db.database;
-    bool changed = false;
+    var changed = false;
     await db.transaction((txn) async {
-      final existingRows = await txn.query(
+      final stale = await txn.delete(
         'transactions',
-        where:
-            "account_id = ? AND source = 'carryover' "
-            'AND transaction_date >= ? AND transaction_date <= ?',
-        whereArgs: [
-          accountId,
-          periodStart.millisecondsSinceEpoch,
-          periodEnd.millisecondsSinceEpoch,
-        ],
-        limit: 1,
+        where: "account_id = ? AND source = 'carryover' AND transaction_date < ?",
+        whereArgs: [accountId, anchorStart.millisecondsSinceEpoch],
       );
+      if (stale > 0) changed = true;
 
-      if (tx.amount == 0) {
-        if (existingRows.isNotEmpty) {
+      for (final (:period, :tx) in entries) {
+        final rows = await txn.query(
+          'transactions',
+          where: "account_id = ? AND source = 'carryover' "
+              'AND transaction_date >= ? AND transaction_date <= ?',
+          whereArgs: [
+            accountId,
+            period.start.millisecondsSinceEpoch,
+            period.end.millisecondsSinceEpoch,
+          ],
+          orderBy: 'id',
+        );
+        final keep = tx.amount == 0 ? 0 : 1;
+        for (final extra in rows.skip(keep)) {
           await txn.delete('transactions',
-              where: 'id = ?', whereArgs: [existingRows.first['id']]);
+              where: 'id = ?', whereArgs: [extra['id']]);
           changed = true;
         }
-        return;
-      }
+        if (keep == 0) continue;
 
-      if (existingRows.isEmpty) {
-        await txn.insert('transactions', tx.toMap());
-        changed = true;
-        return;
-      }
-
-      final existing = model.Transaction.fromMap(existingRows.first);
-      final upToDate =
-          existing.amount == tx.amount && existing.type == tx.type;
-      if (!upToDate) {
-        await txn.update(
-          'transactions',
-          {
-            'amount': tx.amount,
-            'type': tx.type.name,
-            'updated_at': tx.updatedAt.millisecondsSinceEpoch,
-          },
-          where: 'id = ?',
-          whereArgs: [existing.id],
-        );
-        changed = true;
+        if (rows.isEmpty) {
+          await txn.insert('transactions', tx.toMap());
+          changed = true;
+          continue;
+        }
+        final existing = model.Transaction.fromMap(rows.first);
+        final upToDate = existing.amount == tx.amount &&
+            existing.type == tx.type &&
+            existing.transactionDate == tx.transactionDate;
+        if (!upToDate) {
+          await txn.update(
+            'transactions',
+            {
+              'amount': tx.amount,
+              'type': tx.type.name,
+              'transaction_date': tx.transactionDate.millisecondsSinceEpoch,
+              'updated_at': tx.updatedAt.millisecondsSinceEpoch,
+            },
+            where: 'id = ?',
+            whereArgs: [existing.id],
+          );
+          changed = true;
+        }
       }
     });
     return changed;
@@ -227,29 +268,21 @@ class TransactionRepository {
     );
   }
 
-  Future<List<model.Transaction>> getByRecurringRule(String ruleUuid) async {
-    final db = await _db.database;
-    final rows = await db.query(
-      'transactions',
-      where: "source = ?",
-      whereArgs: ['recurring:$ruleUuid'],
-    );
-    return rows.map(model.Transaction.fromMap).toList();
-  }
-
   Future<int> count() async {
     final db = await _db.database;
     final rows = await db.rawQuery('SELECT COUNT(*) as c FROM transactions');
     return rows.first['c'] as int? ?? 0;
   }
 
-  Future<int> countForMonth(int year, int month, int accountId) async {
+  /// Transactions in [start]..[end] for the free-tier monthly limit.
+  /// System carry-over rows are not the user's entries and don't count.
+  Future<int> countUserEnteredForPeriod(
+      DateTime start, DateTime end, int accountId) async {
     final db = await _db.database;
-    final start = DateTime(year, month, 1);
-    final end = DateTime(year, month + 1, 1);
     final rows = await db.rawQuery(
       'SELECT COUNT(*) as c FROM transactions '
-      'WHERE account_id = ? AND transaction_date >= ? AND transaction_date < ?',
+      "WHERE account_id = ? AND source != 'carryover' "
+      'AND transaction_date >= ? AND transaction_date <= ?',
       [accountId, start.millisecondsSinceEpoch, end.millisecondsSinceEpoch],
     );
     return rows.first['c'] as int? ?? 0;

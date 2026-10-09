@@ -36,7 +36,7 @@ class ManageAccountsScreen extends ConsumerWidget {
       ),
       body: accountsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => Center(child: Text(context.l10n.errorGeneric('$e'))),
         data: (accounts) {
           if (accounts.isEmpty) {
             return Center(
@@ -176,6 +176,27 @@ class ManageAccountsScreen extends ConsumerWidget {
                   foregroundColor: Theme.of(ctx).colorScheme.error,
                 ),
                 onPressed: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: ctx,
+                    builder: (c) => AlertDialog(
+                      title: Text(c.l10n.manageWalletsDeleteTitle),
+                      content: Text(
+                          c.l10n.manageWalletsDeleteMessage(account.name)),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(c, false),
+                          child: Text(c.l10n.cancel),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(c, true),
+                          style: FilledButton.styleFrom(
+                              backgroundColor: Theme.of(c).colorScheme.error),
+                          child: Text(c.l10n.delete),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed != true || !ctx.mounted) return;
                   Navigator.pop(ctx);
                   await ref
                       .read(accountsProvider.notifier)

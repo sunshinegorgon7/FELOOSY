@@ -15,7 +15,9 @@ import '../../providers/budget_provider.dart';
 import '../../providers/categories_provider.dart';
 import '../../providers/drive_backup_provider.dart';
 import '../../providers/google_auth_provider.dart';
+import '../../providers/recurring_rules_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/sms_rules_provider.dart';
 import '../../providers/transactions_provider.dart';
 
 void showDataSheet(BuildContext context) {
@@ -78,7 +80,7 @@ class _DataSheetState extends ConsumerState<_DataSheet> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Sign-in failed: ${e.toString()}'),
+          content: Text(context.l10n.dataSignInFailed(e.toString())),
           backgroundColor: Theme.of(context).colorScheme.error,
         ));
       }
@@ -355,6 +357,8 @@ class _DataSheetState extends ConsumerState<_DataSheet> {
     ref.invalidate(settingsProvider);
     ref.invalidate(categoriesProvider);
     ref.invalidate(accountsProvider);
+    ref.invalidate(recurringRulesProvider);
+    ref.invalidate(smsRulesProvider);
   }
 
   void _navigateToPaywall() {

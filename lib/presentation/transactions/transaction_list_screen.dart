@@ -20,11 +20,11 @@ class TransactionListScreen extends ConsumerWidget {
     final catAsync = ref.watch(categoriesProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Transactions')),
+      appBar: AppBar(title: Text(context.l10n.transactionsTitle)),
       body: txAsync.when(
         loading: () =>
             const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => Center(child: Text(context.l10n.errorGeneric('$e'))),
         data: (txs) {
           if (txs.isEmpty) {
             final l10n = context.l10n;
@@ -130,7 +130,7 @@ class TransactionListScreen extends ConsumerWidget {
     final today = DateTime(now.year, now.month, now.day);
     final d = DateTime(date.year, date.month, date.day);
     if (d == today) return context.l10n.today;
-    if (d == today.subtract(const Duration(days: 1))) return context.l10n.yesterday;
+    if (d == DateTime(today.year, today.month, today.day - 1)) return context.l10n.yesterday;
     return DateFormat('EEEE, MMMM d').format(date);
   }
 

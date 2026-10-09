@@ -51,7 +51,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       ),
       body: allTxAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => Center(child: Text(context.l10n.errorGeneric('$e'))),
         data: (allTxs) {
           final groups = _group(allTxs, _grouping);
 

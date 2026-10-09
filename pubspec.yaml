@@ -1,7 +1,7 @@
 name: feloosy
 description: Personal budget tracker — pocket money only.
 publish_to: 'none'
-version: 1.4.8+301
+version: 1.5.0+310
 
 environment:
   sdk: ^3.11.5
@@ -14,7 +14,6 @@ dependencies:
 
   # State management
   flutter_riverpod: ^3.3.1
-  riverpod_annotation: ^4.0.2
 
   # Database
   sqflite: ^2.3.3
@@ -25,8 +24,6 @@ dependencies:
   go_router: ^17.2.2
 
   # Immutable data classes
-  freezed_annotation: ^3.0.0
-  json_annotation: ^4.9.0
 
   # Utilities
   intl: ^0.20.1
@@ -35,7 +32,6 @@ dependencies:
 
   # UI
   lucide_icons_flutter: ^3.1.14
-  fl_chart: ^1.2.0
   flutter_slidable: ^4.0.3
   gap: ^3.0.1
   google_fonts: ^8.0.2
@@ -51,7 +47,6 @@ dependencies:
   home_widget: ^0.9.1
 
   # Local export / import
-  share_plus: ^12.0.2
   file_picker: ^11.0.2
   url_launcher: ^6.3.1
 
@@ -69,10 +64,6 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 
   # Code generation
-  build_runner: ^2.4.13
-  riverpod_generator: ^4.0.3
-  freezed: ^3.0.0
-  json_serializable: ^6.9.0
 
   # App icon generation
   flutter_launcher_icons: ^0.14.1

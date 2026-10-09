@@ -43,6 +43,10 @@ class AccountsNotifier extends AsyncNotifier<List<Account>> {
         await ref
             .read(transactionRepositoryProvider)
             .deleteCarryOversForAccount(account.id!);
+        // Re-enabling later starts a fresh chain from that period.
+        await ref
+            .read(accountRepositoryProvider)
+            .setCarryOverStart(account.id!, null);
       }
     }
     await ref.read(accountRepositoryProvider).save(account);
@@ -56,6 +60,10 @@ class AccountsNotifier extends AsyncNotifier<List<Account>> {
 
   Future<void> delete(int accountId) async {
     await ref.read(accountRepositoryProvider).delete(accountId);
+    // Don't leave Home filtering on a wallet that no longer exists.
+    if (ref.read(selectedHomeAccountIdProvider) == accountId) {
+      ref.read(selectedHomeAccountIdProvider.notifier).select(null);
+    }
     ref.invalidateSelf();
   }
 }

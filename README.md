@@ -11,7 +11,7 @@ FELOOSY is a local-first personal budgeting app for iOS and Android. The model i
 - **History** - monthly or yearly transaction groups with expandable category charts and filters.
 - **Categories** - built-in expense and income categories, custom colors/icons, and active/inactive management.
 - **Recurring transactions** - daily, weekly, monthly, and annual repeats with single-occurrence or future-occurrence edits.
-- **AI/local insights** - completed periods are summarized with local rule-based insights, with an optional on-device Gemma 2 2B model for deeper analysis, all cached in SQLite.
+- **Local insights** - completed periods are summarized with local rule-based insights.
 - **SMS rules** - Android automation for matching bank SMS messages, scanning past SMS, and importing matched transactions.
 - **Backups** - Google Drive `appDataFolder` backup/restore plus local JSON export/import.
 - **Home screen widgets** - native Android and iOS budget summary widgets kept in sync from Flutter.
@@ -24,10 +24,9 @@ FELOOSY is a local-first personal budgeting app for iOS and Android. The model i
 | --- | --- |
 | App | Flutter / Dart |
 | State | Riverpod manual `Provider`, `NotifierProvider`, and `AsyncNotifierProvider` |
-| Database | SQLite via `sqflite` (schema v31) |
+| Database | SQLite via `sqflite` (schema v33) |
 | Navigation | GoRouter |
-| Charts | `fl_chart` |
-| AI | Local rule-based insights (`InsightsService`) + on-device Gemma 2 2B GGUF (`ModelDownloadService`) |
+| Insights | Local rule-based insights (`InsightsService`) |
 | Cloud backup | Google Sign-In + Google Drive `appDataFolder` |
 | Purchases | `in_app_purchase` + `flutter_secure_storage` |
 | Home widget bridge | `home_widget` plus native Android/iOS widget code |
@@ -76,7 +75,7 @@ flutter build appbundle --flavor prod -t lib/main.dart
 flutter build ios -t lib/main.dart
 ```
 
-The current codebase does not require generated Riverpod/Freezed/json files. The generator dependencies remain in `pubspec.yaml`, but there are no `@riverpod`, Freezed models, or generated `part` files in the app code at the moment.
+The codebase uses no code generation (no Riverpod/Freezed/json generated files).
 
 ## Architecture
 
@@ -107,7 +106,7 @@ Android also defines matching Gradle product flavors, `dev` and `prod`, in `andr
 
 ## Database
 
-The SQLite schema is currently version 31. Main tables:
+The SQLite schema is currently version 33. Main tables:
 
 | Table | Purpose |
 | --- | --- |
@@ -121,6 +120,7 @@ The SQLite schema is currently version 31. Main tables:
 | `sms_rule_accounts` | Many-to-many junction linking SMS rules to accounts |
 | `sms_suggestion_feedback` | Accept/reject tracking for SMS rule suggestions |
 | `recurring_rules` | Repeat transaction definitions and generation cursor |
+| `processed_sms` | Device-local SMS redelivery ledger (not backed up) |
 
 ## Native Integrations
 

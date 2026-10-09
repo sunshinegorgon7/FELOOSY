@@ -644,6 +644,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get manageWalletsCarryOverSuffix => '· Carry-over on';
 
   @override
+  String get manageWalletsDeleteTitle => 'Delete wallet?';
+
+  @override
+  String manageWalletsDeleteMessage(String name) {
+    return '\"$name\" and all its transactions, budgets and recurring rules will be permanently removed.';
+  }
+
+  @override
   String get smsRulesTitle => 'SMS Rules';
 
   @override
@@ -949,7 +957,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tutorialAddMessage =>
-      'Tap the + button to record a purchase, bill, or income. Pick a category to see where your money goes.';
+      'Tap + to record a purchase, bill, or income. Pick a category to see where your money goes. Recurring and SMS-matched entries are auto-tagged with a small badge.';
 
   @override
   String get tutorialBrowseTitle => 'Browse Past Months';
@@ -963,7 +971,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tutorialSettingsMessage =>
-      'Change currency, manage accounts, customise categories, and back up your data from here.';
+      'Change currency, manage accounts, customise categories, set up SMS auto-creation rules, and back up your data from here.';
 
   @override
   String get tutorialDoneTitle => 'You\'re all set!';
@@ -1025,6 +1033,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get smsTermsEnable => 'Enable';
 
   @override
+  String get notifToggleLabel => 'Bank App Notifications';
+
+  @override
+  String get notifToggleOn => 'On, change in system settings';
+
+  @override
+  String get notifToggleOff => 'Auto-create transactions from your bank apps';
+
+  @override
+  String get notifAppsLabel => 'Bank apps';
+
+  @override
+  String get notifAppsNone => 'None selected, tap to choose';
+
+  @override
+  String notifAppsCount(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get notifAppsTitle => 'Choose your bank apps';
+
+  @override
+  String get notifAppsSearch => 'Search apps';
+
+  @override
+  String get notifTermsTitle => 'Read bank app notifications?';
+
+  @override
+  String get notifTermsBody =>
+      'FELOOSY will read notifications only from the bank apps you choose and match them against your rules to create transactions automatically. Notifications from all other apps are ignored. Notification text is never stored or shared. On the next screen, turn on Notification access for FELOOSY. You can turn it off there anytime.';
+
+  @override
   String get tourOfferTitle => 'Take a Quick Tour?';
 
   @override
@@ -1083,4 +1124,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudSignInWithGoogle => 'Sign in with Google';
+
+  @override
+  String get tutorialScanTitle => 'Scan SMS Inbox';
+
+  @override
+  String get tutorialScanMessage =>
+      'Tap the scan button to bulk-import past bank messages. FELOOSY matches them to your SMS rules and lets you review every transaction before saving.';
+
+  @override
+  String get homeScanSmsInbox => 'Scan SMS inbox';
+
+  @override
+  String get homePreviousDay => 'Previous day';
+
+  @override
+  String get homeNextDay => 'Next day';
+
+  @override
+  String get homeErrorTransactions => 'Error loading transactions';
+
+  @override
+  String get homeErrorCategories => 'Error loading categories';
+
+  @override
+  String get dismiss => 'Dismiss';
+
+  @override
+  String get restore => 'Restore';
+
+  @override
+  String errorGeneric(String error) {
+    return 'Error: $error';
+  }
+
+  @override
+  String dataSignInFailed(String error) {
+    return 'Sign-in failed: $error';
+  }
+
+  @override
+  String get licenseKeyTitle => 'License Key';
+
+  @override
+  String get licenseKeyLabel => 'License key';
+
+  @override
+  String get licenseActivate => 'Activate';
+
+  @override
+  String get smsRulesDismissedSuggestions => 'Dismissed Suggestions';
+
+  @override
+  String get transactionSystemNotEditable =>
+      'System transactions cannot be edited.';
+
+  @override
+  String get transactionEditRecurringTitle => 'Edit recurring transaction';
+
+  @override
+  String get transactionEditRecurringQuestion =>
+      'How would you like to apply this change?';
+
+  @override
+  String get transactionsTitle => 'Transactions';
+
+  @override
+  String get updateNow => 'Update Now';
+
+  @override
+  String get paywallPurchasePending =>
+      'Purchase pending — Pro unlocks as soon as the payment is confirmed.';
+
+  @override
+  String get paywallPurchaseFailed =>
+      'Purchase failed. You have not been charged.';
 }

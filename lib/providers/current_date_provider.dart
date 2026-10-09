@@ -11,7 +11,10 @@ final currentDateProvider = StreamProvider<DateTime>((ref) async* {
 
   while (true) {
     final now = DateTime.now();
-    final nextMidnight = DateUtils.dateOnly(now).add(const Duration(days: 1));
+    // Constructor arithmetic, not add(Duration(days: 1)): on a DST fall-back
+    // day (25h) midnight + 24h is 23:00 the same day, which made the delay
+    // negative for the last hour and spun this loop with zero-length waits.
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
     // +1s buffer so we never fire fractionally early due to timer drift.
     await Future<void>.delayed(
         nextMidnight.difference(now) + const Duration(seconds: 1));

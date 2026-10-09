@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../app/app_theme.dart';
 import '../../core/extensions/localizations_extension.dart';
+import '../../core/utils/month_calculator.dart';
 import '../../core/widgets/category_icon.dart';
 import '../../data/models/category.dart';
 import '../../data/models/recurring_rule.dart';
@@ -13,6 +14,7 @@ import '../../data/models/transaction.dart';
 import '../../data/repositories/transaction_repository.dart';
 import '../../providers/categories_provider.dart';
 import '../../providers/accounts_provider.dart';
+import '../../providers/budget_period_provider.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/recurring_rules_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -86,8 +88,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           if (mounted) {
             if (context.canPop()) context.pop();
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('System transactions cannot be edited.'),
+              SnackBar(
+                content: Text(context.l10n.transactionSystemNotEditable),
               ),
             );
           }
@@ -220,6 +222,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 transactionDate: _date,
                 createdAt: initial.createdAt,
                 updatedAt: now,
+                // Keep the origin (sms_rule:/recurring:) — editing the amount
+                // doesn't make an SMS or recurring transaction a manual one,
+                // and dropping it broke the recurring-series link.
+                source: initial.source,
               ),
             );
       } else {
@@ -228,10 +234,16 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         final tier = ref.read(accessTierProvider);
         final limit = tier.monthlyTxPerWallet;
         if (limit != null) {
-          final now = DateTime.now();
+          // Counted per budget period (the wallet's month-start day) that the
+          // new transaction falls in — not the calendar month of today.
+          final period = MonthCalculator.periodContaining(
+            _date,
+            ref.read(effectiveMonthStartDayProvider),
+          );
           final count = await ref
               .read(transactionRepositoryProvider)
-              .countForMonth(now.year, now.month, account?.id ?? 1);
+              .countUserEnteredForPeriod(
+                  period.start, period.end, account?.id ?? 1);
           if (count >= limit) {
             if (mounted) context.push('/paywall');
             return;
@@ -291,20 +303,20 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final scope = await showDialog<_EditScope>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Edit recurring transaction'),
-        content: const Text('How would you like to apply this change?'),
+        title: Text(context.l10n.transactionEditRecurringTitle),
+        content: Text(context.l10n.transactionEditRecurringQuestion),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, _EditScope.thisOnly),
-            child: const Text('Only this'),
+            child: Text(context.l10n.transactionDeleteOnlyThis),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, _EditScope.thisAndFuture),
-            child: const Text('This & future'),
+            child: Text(context.l10n.transactionDeleteThisAndFuture),
           ),
         ],
       ),
@@ -685,7 +697,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final today = DateTime(now.year, now.month, now.day);
     final d = DateTime(date.year, date.month, date.day);
     if (d == today) return context.l10n.today;
-    if (d == today.subtract(const Duration(days: 1))) return context.l10n.yesterday;
+    if (d == DateTime(today.year, today.month, today.day - 1)) return context.l10n.yesterday;
     return DateFormat('MMM d').format(date);
   }
 }

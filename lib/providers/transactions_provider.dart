@@ -6,7 +6,6 @@ import 'accounts_provider.dart';
 import 'budget_period_provider.dart';
 import 'budget_provider.dart';
 import 'database_provider.dart';
-import 'recurring_rules_provider.dart';
 import 'settings_provider.dart';
 
 class TransactionsNotifier extends AsyncNotifier<List<Transaction>> {
@@ -32,24 +31,11 @@ class TransactionsNotifier extends AsyncNotifier<List<Transaction>> {
     ref.invalidate(transactionPeriodOffsetsProvider);
   }
 
+  /// Deletes one transaction. A recurring rule stays active even when this was
+  /// its only occurrence ("delete only this"); "this and future" deactivates
+  /// the rule explicitly.
   Future<void> remove(String uuid) async {
-    final txRepo = ref.read(transactionRepositoryProvider);
-    final tx = await txRepo.getByUuid(uuid);
-    await txRepo.delete(uuid);
-
-    if (tx != null && tx.isRecurring) {
-      final ruleUuid = tx.recurringRuleUuid!;
-      final remaining = await txRepo.getByRecurringRule(ruleUuid);
-      if (remaining.isEmpty) {
-        final ruleRepo = ref.read(recurringRuleRepositoryProvider);
-        final rule = await ruleRepo.getByUuid(ruleUuid);
-        if (rule != null) {
-          await ruleRepo.update(rule.copyWith(isActive: false));
-        }
-        ref.invalidate(recurringRulesProvider);
-      }
-    }
-
+    await ref.read(transactionRepositoryProvider).delete(uuid);
     ref.invalidateSelf();
     ref.invalidate(transactionPeriodOffsetsProvider);
   }
@@ -113,14 +99,11 @@ final transactionPeriodOffsetsProvider = FutureProvider<Set<int>>((ref) async {
   final currentPeriod = ref.watch(currentBudgetPeriodProvider);
   final monthStartDay = ref.watch(effectiveMonthStartDayProvider);
   final repo = ref.watch(transactionRepositoryProvider);
-  final txs = await repo.getAll(accountId: selectedAccountId);
+  final dates = await repo.getDistinctDates(accountId: selectedAccountId);
   final offsets = <int>{};
 
-  for (final tx in txs) {
-    final period = MonthCalculator.periodContaining(
-      tx.transactionDate,
-      monthStartDay,
-    );
+  for (final date in dates) {
+    final period = MonthCalculator.periodContaining(date, monthStartDay);
     final offset =
         (period.budgetYear - currentPeriod.budgetYear) * 12 +
         period.budgetMonth -

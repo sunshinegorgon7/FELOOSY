@@ -15,9 +15,7 @@ import '../data/repositories/settings_repository.dart';
 import '../data/repositories/transaction_repository.dart';
 import '../domain/entities/budget_period.dart';
 import '../providers/accounts_provider.dart';
-import '../providers/budget_period_provider.dart';
 import '../providers/database_provider.dart';
-import '../providers/settings_provider.dart';
 
 const _androidProvider = 'com.feloosy.app.widget.FeloosyWidgetProvider';
 const _iOSKind = 'FeloosyWidget';
@@ -26,31 +24,20 @@ const _appGroup = 'group.com.feloosy.feloosy';
 /// Syncs widget data for the favourite account (called from the running app).
 /// Header: available = monthlyBudget − totalSpentThisMonth.
 /// Bar/legend: top-3 expense categories for the current budget month + Other.
-Future<void> syncWidget(WidgetRef ref) async {
-  try {
-    await HomeWidget.setAppGroupId(_appGroup);
-
-    final themeMode = ref.read(settingsProvider)
-        .whenOrNull(data: (s) => s.themeMode) ?? 'system';
-    final accounts = ref.read(accountsProvider).value ?? const [];
-    final account =
-        accounts.where((a) => a.isFavorite).firstOrNull ?? accounts.firstOrNull;
-
-    await _writeWidget(
-      account: account,
-      period: ref.read(currentBudgetPeriodProvider),
-      themeMode: themeMode,
+///
+/// Goes through [syncWidgetFromRepos] so the period always follows the
+/// favourite wallet, never the wallet currently selected on Home.
+Future<void> syncWidget(WidgetRef ref) => syncWidgetFromRepos(
+      accounts: ref.read(accountsProvider).value ?? const [],
+      settingsRepo: ref.read(settingsRepositoryProvider),
       txRepo: ref.read(transactionRepositoryProvider),
       budgetRepo: ref.read(budgetRepositoryProvider),
       categoryRepo: ref.read(categoryRepositoryProvider),
     );
-  } catch (_) {}
-}
 
-/// Provider-free variant for the SMS background isolate, where there is no
-/// `WidgetRef`. Resolves the favourite account and its budget period directly
-/// from repositories so the launcher widget updates even while the app process
-/// is dead.
+/// Provider-free sync, also used by the SMS background isolate where there is
+/// no `WidgetRef`. Resolves the favourite account and its budget period
+/// directly from repositories.
 Future<void> syncWidgetFromRepos({
   required List<Account> accounts,
   required SettingsRepository settingsRepo,

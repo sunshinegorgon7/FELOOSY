@@ -23,7 +23,7 @@ Blast-radius playbook for shipping a new feature. Run this top-to-bottom before 
 - [ ] Update the schema table in `CLAUDE.md` (Section 2) and the schema version noted in `README.md`'s Tech Stack table.
 - [ ] New model: add `toMap()`, `fromMap()`, `copyWith()` — no Freezed annotations needed.
 - [ ] New repository: add to `data/repositories/` and expose via `providers/database_provider.dart`.
-- [ ] If the new table holds user data: add export/import in `GoogleDriveBackupService` (backup JSON + restore transaction).
+- [ ] If the new table holds user data: add it to `kBackupTables` (`lib/data/database/backup_tables.dart`).
 - [ ] If user-facing: add to `LocalExportService` CSV output.
 
 ---
@@ -63,9 +63,8 @@ Blast-radius playbook for shipping a new feature. Run this top-to-bottom before 
 
 ## Phase 6 — Backup, Export & Restore
 
-- [ ] New user-data table: added to `GoogleDriveBackupService` backup JSON (`data` map key = table name).
-- [ ] New user-data table: restore transaction in `GoogleDriveBackupService.restore()` clears and re-inserts.
-- [ ] New user-facing data: included in `LocalExportService` CSV.
+- [ ] New user-data table: added to `kBackupTables` in `lib/data/database/backup_tables.dart` (parent-first order). Drive backup and local export both read that list — nothing else to wire.
+- [ ] Schema bump: `DatabaseHelper.schemaVersion` is stamped into every backup; a restore refuses files from a newer schema. Restore drops row keys that aren't columns in the current schema, so removed columns are safe.
 - [ ] Backup `version` key in JSON: increment if structure changed incompatibly.
 - [ ] Restore tested with an existing backup that does NOT have the new table/column (backward compat).
 
@@ -120,4 +119,11 @@ Blast-radius playbook for shipping a new feature. Run this top-to-bottom before 
 | — | Default category UUIDs are foreign keys in user databases. Never regenerate or reorder them; use `kDefaultCategoryUuids` for all positional alignment. |
 | — | Paywall navigation from inside a modal bottom sheet requires `Navigator.pop()` before `context.push('/paywall')` — skipping this leaves a ghost route on the stack. |
 | — | Monthly recurring rules must anchor to `start_date`'s day-of-month, not roll 30 days from last run. 30-day rolling causes visible drift within a few months. |
+| 2026-09 | Never step days with `add(Duration(days: n))` — it adds 24h, which lands on the same calendar day across a DST fall-back (25h day). Use `DateTime(y, m, d + n)`. This caused an infinite duplicate-insert loop in daily recurring rules. |
+| 2026-09 | Anything that auto-inserts (recurring, SMS) must be idempotent: deterministic ids + `INSERT OR IGNORE`, and coalesce concurrent runs. App start and resume both fire. |
+| 2026-09 | Three new tables (recurring_rules, sms_rules, sms_rule_accounts) shipped without backup coverage. Backup tables now live in one list, `kBackupTables`. |
+| 2026-09 | When editing an entity, carry every column the form doesn't own (e.g. `source`) — rebuilding the model from scratch silently reset SMS/recurring transactions to `manual`. |
+| 2026-09 | Amounts belonging to a wallet must be formatted with the wallet's currency (`CurrencyFormatter.formatForAccount`), not `app_settings`. |
+| 2026-10 | Gate on `accessTierProvider`, never `purchaseProvider` directly — the SMS Rules gate read the purchase flag and sent trial and license users to the paywall. |
+| 2026-10 | A settings switch must be enforced where the work happens, not only by hiding UI. The SMS opt-in toggle hid screens while both SMS entry points kept creating transactions; `processIncomingSms` now takes `optedIn`. |
 | — | `getDescriptionSuggestions` in `TransactionRepository` uses a non-deterministic GROUP BY for `category_uuid` in SQLite — known bug, tracked in `docs/task_proposals.md`. Fix before relying on suggestion accuracy. |

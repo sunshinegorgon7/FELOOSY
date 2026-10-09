@@ -1140,7 +1140,7 @@ class _SuggestionCard extends StatelessWidget {
               icon: Icon(Icons.close, size: 16, color: cs.onSurfaceVariant.withValues(alpha: 0.5)),
               padding: const EdgeInsets.all(6),
               constraints: const BoxConstraints(),
-              tooltip: 'Dismiss',
+              tooltip: context.l10n.dismiss,
             ),
           ],
         ),

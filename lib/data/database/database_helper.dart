@@ -13,6 +13,10 @@ class DatabaseHelper {
 
   DatabaseHelper._();
 
+  /// Current schema version. Also stamped into backups so a restore can refuse
+  /// a file written by a newer schema.
+  static const schemaVersion = 33;
+
   static DatabaseHelper get instance {
     _instance ??= DatabaseHelper._();
     return _instance!;
@@ -28,7 +32,7 @@ class DatabaseHelper {
     final dbPath = p.join(docDir.path, AppFlavor.databaseName);
     return openDatabase(
       dbPath,
-      version: 32,
+      version: schemaVersion,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -46,6 +50,7 @@ class DatabaseHelper {
         is_favorite INTEGER NOT NULL DEFAULT 0,
         month_start_day INTEGER,
         carry_over_enabled INTEGER NOT NULL DEFAULT 0,
+        carry_over_start INTEGER,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )
@@ -87,6 +92,11 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE INDEX idx_transactions_category ON transactions(category_uuid)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX idx_transactions_account_date
+        ON transactions(account_id, transaction_date)
     ''');
 
     await db.execute('''
@@ -678,6 +688,29 @@ class DatabaseHelper {
       ''');
       debugPrint('[DB] v32 done: created processed_sms table');
     }
+    if (oldVersion < 33) {
+      // Carry-over anchor: the date whose budget period is the first to receive
+      // a carry-over. Backfilled from each account's earliest existing
+      // carry-over row; left NULL otherwise and set lazily by CarryOverService.
+      // See docs/algorithm-decisions.md → Carry-Over Logic → Anchored chain.
+      await db.execute(
+        'ALTER TABLE accounts ADD COLUMN carry_over_start INTEGER',
+      );
+      await db.execute('''
+        UPDATE accounts SET carry_over_start = (
+          SELECT MIN(transaction_date) FROM transactions
+          WHERE transactions.account_id = accounts.id
+            AND source = 'carryover'
+        )
+        WHERE carry_over_enabled = 1
+      ''');
+      // Every period query filters on account + date range.
+      await db.execute('''
+        CREATE INDEX IF NOT EXISTS idx_transactions_account_date
+          ON transactions(account_id, transaction_date)
+      ''');
+      debugPrint('[DB] v33 done: carry_over_start + account/date index');
+    }
   }
 
   static Map<String, dynamic> _carryOverCategoryMap(int createdAt) => {
@@ -693,7 +726,7 @@ class DatabaseHelper {
     'created_at': createdAt,
   };
 
-  Future<void> _seed(Database db) async {
+  Future<void> _seed(DatabaseExecutor db) async {
     final defaults = AppSettings.defaults;
     await db.insert('app_settings', defaults.toMap());
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -724,30 +757,16 @@ class DatabaseHelper {
     await db.transaction((txn) async {
       await txn.delete('transactions');
       await txn.delete('recurring_rules');
+      await txn.delete('sms_rule_accounts');
+      await txn.delete('sms_rules');
+      await txn.delete('sms_suggestion_feedback');
+      await txn.delete('processed_sms');
+      await txn.delete('ai_analysis_cache');
       await txn.delete('budgets');
       await txn.delete('categories');
       await txn.delete('app_settings');
       await txn.delete('accounts');
-      final defaults = AppSettings.defaults;
-      await txn.insert('app_settings', defaults.toMap());
-      final now = DateTime.now().millisecondsSinceEpoch;
-      await txn.insert('accounts', {
-        'name': 'Main Account',
-        'currency_code': defaults.currencyCode,
-        'currency_symbol': defaults.currencySymbol,
-        'currency_symbol_leading': defaults.currencySymbolLeading ? 1 : 0,
-        'default_monthly_budget': null,
-        'is_favorite': 1,
-        'created_at': now,
-        'updated_at': now,
-      });
-      for (final cat in buildDefaultCategories()) {
-        await txn.insert('categories', cat.toMap());
-      }
-      for (final cat in buildBrandCategories()) {
-        await txn.insert('categories', cat.toMap());
-      }
-      await txn.insert('categories', _carryOverCategoryMap(now));
+      await _seed(txn);
     });
   }
 

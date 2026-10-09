@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-FELOOSY is a Flutter personal budgeting app for iOS and Android. Local-first SQLite, no backend. Riverpod state layer, GoRouter navigation, local AI insights + on-device Gemma model, Google Drive backup, Android SMS auto-parsing. This file is the index — detail lives in [docs/](docs/).
+FELOOSY is a Flutter personal budgeting app for iOS and Android. Local-first SQLite, no backend. Riverpod state layer, GoRouter navigation, local rule-based insights, Google Drive backup, Android SMS auto-parsing. This file is the index — detail lives in [docs/](docs/).
 
 ---
 
@@ -10,32 +10,30 @@ FELOOSY is a Flutter personal budgeting app for iOS and Android. Local-first SQL
 |---|---|---|
 | **Language / SDK** | Dart | `^3.11.5` |
 | **Framework** | Flutter | current stable |
-| **App version** | — | `1.4.5+284` (pubspec + app_info.dart must stay in sync) |
+| **App version** | — | `1.5.0+310` (pubspec + app_info.dart must stay in sync) |
 | **State management** | flutter_riverpod | `^3.3.1` |
-| **Codegen** | riverpod_annotation + build_runner + riverpod_generator | `^4.0.2` |
-| **Database** | sqflite (SQLite v31, 29 migration steps) | `^2.3.3` |
+| **Database** | sqflite (SQLite v33) | `^2.3.3` |
 | **Navigation** | go_router (path-based, 14 routes) | `^17.2.2` |
-| **AI analysis** | local rule-based insights (InsightsService) + on-device Gemma 2 2B GGUF (ModelDownloadService) | — |
+| **Insights** | local rule-based insights (InsightsService) | — |
 | **Authentication** | google_sign_in | `^7.2.0` |
 | **Cloud backup** | googleapis (Drive appDataFolder, AES-256-GCM encrypted) | `^16.0.0` |
 | **Monetization** | in_app_purchase + Ed25519 license keys | `^3.2.2` |
 | **Secure storage** | flutter_secure_storage | `^10.2.0` |
 | **Cryptography** | cryptography (Ed25519 license, AES-256-GCM backup) | `^2.7.0` |
-| **Charts** | fl_chart | `^1.2.0` |
 | **Icons** | lucide_icons | `^0.257.0` |
 | **Font** | google_fonts (Geist) | `^8.0.2` |
-| **Export/share** | share_plus + file_picker | `^12.0.2` / `^11.0.2` |
+| **Export** | file_picker | `^11.0.2` |
 | **Home widget** | home_widget | `^0.9.1` |
 | **SMS (Android only)** | EventChannel + SmsReceiver.kt | native |
 | **Spacing** | gap | `^3.0.1` |
 | **IDs** | uuid | `^4.5.1` |
-| **Crypto (hash)** | crypto (SHA-256 for AI cache) | `^3.0.0` |
+| **Crypto (hash)** | crypto (SHA-256 for SMS ledger + backup content hash) | `^3.0.0` |
 | **HTTP** | http | `^1.2.2` |
 | **Permissions** | permission_handler | `^11.3.1` |
 | **URL launch** | url_launcher | `^6.3.1` |
 | **i18n** | flutter_localizations + intl (English + Arabic) | `^0.20.1` |
 
-**What is NOT here:** Firebase, Firestore, REST APIs, Freezed/json_serializable in use (deps exist but annotations unused), IAP receipt validation server, Gemini cloud API (removed — replaced by local analysis).
+**What is NOT here:** Firebase, Firestore, REST APIs, Riverpod/Freezed/json codegen (no generated files, generator deps removed), IAP receipt validation server, Gemini cloud API (removed — replaced by local analysis).
 
 **Flavors:** Two only — `dev` and `prod`. No UAT.
 - `lib/main_dev.dart` → `Flavor.dev` → `feloosy_dev.db`
@@ -48,7 +46,6 @@ flutter run -t lib/main_dev.dart          # dev run
 flutter run -t lib/main.dart              # prod run
 flutter build apk
 flutter build ios
-flutter pub run build_runner build --delete-conflicting-outputs
 flutter test
 dart analyze
 git rev-list --count HEAD                 # build number for pubspec
@@ -85,16 +82,16 @@ UI (presentation/) → Providers (providers/) → Repositories (data/repositorie
 - Feature gating logic: [providers/access_tier_provider.dart](lib/providers/access_tier_provider.dart) → deeper in [docs/feature-gating.md](docs/feature-gating.md)
 - Carry-over + budget summary: [providers/budget_summary_provider.dart](lib/providers/budget_summary_provider.dart) → see [docs/algorithm-decisions.md](docs/algorithm-decisions.md)
 - All routes: [app/router.dart](lib/app/router.dart)
-- DB migrations: [data/database/database_helper.dart](lib/data/database/database_helper.dart) — currently v31
+- DB migrations: [data/database/database_helper.dart](lib/data/database/database_helper.dart) — currently v33 (`DatabaseHelper.schemaVersion`)
 - License system: [services/license_service.dart](lib/services/license_service.dart)
 - Remote config / version gate: [services/remote_config_service.dart](lib/services/remote_config_service.dart)
 - Backup encryption: [core/utils/backup_encryption.dart](lib/core/utils/backup_encryption.dart)
 
-**Database Schema (SQLite v31):**
+**Database Schema (SQLite v33):**
 
 | Table | Key columns |
 |---|---|
-| `accounts` | id, name, currency_code, currency_symbol, currency_symbol_leading, default_monthly_budget, is_favorite, month_start_day, carry_over_enabled, created_at, updated_at |
+| `accounts` | id, name, currency_code, currency_symbol, currency_symbol_leading, default_monthly_budget, is_favorite, month_start_day, carry_over_enabled, carry_over_start (chain anchor, managed by CarryOverService — never written by `save()`), created_at, updated_at |
 | `transactions` | id, uuid, account_id, amount, type (expense/income), description, category_uuid, transaction_date, source (manual/sms_rule:id/recurring:uuid/carryover), created_at, updated_at |
 | `budgets` | id, account_id, year, month, amount, currency_code — unique (account_id, year, month) |
 | `categories` | id, uuid, name, color_value, icon_code_point, icon_font_family, is_custom, is_active, sort_order, transaction_type, logo_url (always NULL — feature removed v30), currency_hint |
@@ -104,6 +101,7 @@ UI (presentation/) → Providers (providers/) → Repositories (data/repositorie
 | `sms_suggestion_feedback` | id, keyword, action, created_at |
 | `recurring_rules` | uuid (PK), account_id, amount, type, description, category_uuid, frequency (daily/weekly/monthly/annually), start_date, last_generated_date, is_active, created_at, updated_at |
 | `ai_analysis_cache` | hash (PK), group_label, summary, insights (JSON), advice, source, created_at, retry_after |
+| `processed_sms` | hash (PK: SHA-256 of sender + body + SMS timestamp), created_at — SMS redelivery ledger, pruned after 30 days, not backed up |
 
 All timestamps: milliseconds-since-epoch integers. Never store datetimes as ISO strings.
 
@@ -114,8 +112,7 @@ All timestamps: milliseconds-since-epoch integers. Never store datetimes as ISO 
 
 **Provider pattern:**
 ```dart
-@riverpod
-class TransactionsNotifier extends _$TransactionsNotifier {
+class TransactionsNotifier extends AsyncNotifier<List<Transaction>> {
   @override
   Future<List<Transaction>> build() =>
       ref.read(transactionRepositoryProvider).getAll();
@@ -125,6 +122,11 @@ class TransactionsNotifier extends _$TransactionsNotifier {
     ref.invalidateSelf();   // always invalidate, never patch state manually
   }
 }
+
+final transactionsProvider =
+    AsyncNotifierProvider<TransactionsNotifier, List<Transaction>>(
+      TransactionsNotifier.new,
+    );
 ```
 Read providers synchronously with `ref.read(xProvider)`. Watch with `ref.watch(xProvider)`. Use `.asData?.value ?? safeDefault` for async values in build methods — do not throw or crash on loading state.
 
@@ -148,6 +150,7 @@ enum ProSource { none, trial, purchase, license }
 **Android-only features:**
 - SMS auto-parsing: `SmsReceiver.kt` → `SmsSink.kt` → `EventChannel("com.feloosy/sms")` → `SmsTransactionService`
 - SMS inbox scan: `MethodChannel("com.feloosy/sms_inbox")`
+- Bank app notification capture: `BankNotificationListener.kt` (user-picked bank apps, stored natively in SharedPreferences) → same `SmsSink` / `processIncomingSms` pipeline; access state via `MethodChannel("com.feloosy/notifications")`. See [docs/superpowers/specs/2026-10-09-bank-notification-capture.md](docs/superpowers/specs/2026-10-09-bank-notification-capture.md)
 - Home screen widget: `FeloosyWidgetProvider.kt`
 - iOS has none of the above.
 
@@ -220,9 +223,6 @@ final tier = ref.watch(accessTierProvider);  // synchronous, safe
 **Recurring rules — monthly anchor:**
 - Monthly/annual recurrences anchor to the rule's `start_date` day-of-month, not "30 days from last run". See [docs/algorithm-decisions.md](docs/algorithm-decisions.md) for why.
 
-**AI cache hashing:**
-- The cache hash is SHA-256 of sorted transaction UUIDs + amounts + budget. Sorted because insertion order is arbitrary. See [docs/algorithm-decisions.md](docs/algorithm-decisions.md).
-
 **Remote config / version gate:**
 - `RemoteConfigService` fetches a JSON config from a GitHub Gist URL stored in `kRemoteConfigUrl` (app_info.dart).
 - If `min_build` in the config exceeds `kAppBuildNumber`, `UpdateRequiredScreen` is shown and the app is locked.
@@ -280,7 +280,7 @@ Currently decided values (do not change without explicit instruction):
 
 | File | Read before… |
 |---|---|
-| [docs/algorithm-decisions.md](docs/algorithm-decisions.md) | Touching budget period math, carry-over, recurring rule generation, AI cache, SMS parsing |
+| [docs/algorithm-decisions.md](docs/algorithm-decisions.md) | Touching budget period math, carry-over, recurring rule generation, SMS parsing |
 | [docs/feature-gating.md](docs/feature-gating.md) | Adding any screen, feature, or limit that differs between tiers |
 | [docs/feature-shipping-checklist.md](docs/feature-shipping-checklist.md) | Starting any new feature — run this checklist top to bottom |
 

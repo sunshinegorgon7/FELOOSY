@@ -39,7 +39,15 @@ class SmsReceiver : BroadcastReceiver() {
             return
         }
 
-        val data = mapOf("body" to body, "sender" to sender)
+        // Receive time from the PDU, so the transaction is dated when the SMS
+        // arrived even if it is only processed later (queued replay). Sent as
+        // a string because the persisted queue stores string values.
+        val timestamp = messages.first().timestampMillis
+        val data = mapOf(
+            "body" to body,
+            "sender" to sender,
+            "timestamp" to timestamp.toString(),
+        )
 
         val active = SmsSink.isActive
         DevLog.log(context, "NATIVE",
@@ -48,62 +56,86 @@ class SmsReceiver : BroadcastReceiver() {
         SmsSink.push(data, context)
 
         if (!active) {
-            processInBackground(context.applicationContext, data)
+            val pendingResult = goAsync()
+            startBackgroundEngine(context.applicationContext, data) {
+                pendingResult.finish()
+            }
         }
     }
 
     private fun preview(body: String): String =
         if (body.length <= 40) body else body.substring(0, 40) + "…"
+}
 
-    private fun processInBackground(appContext: Context, data: Map<String, String>) {
-        val pendingResult = goAsync()
-        val isDev = appContext.packageName.endsWith(".dev")
-        val handler = Handler(Looper.getMainLooper())
+// Safety net: if Dart never reports "processed" (crash, hang), tear the engine
+// down and finish anyway rather than leaking it. Kept under the ~60s
+// background-receiver ANR limit.
+private const val ENGINE_TIMEOUT_MS = 45_000L
 
-        handler.post {
-            DevLog.log(appContext, "NATIVE", "background engine starting")
-            val loader = FlutterInjector.instance().flutterLoader()
-            if (!loader.initialized()) {
-                loader.startInitialization(appContext)
-            }
-            loader.ensureInitializationComplete(appContext, null)
+/**
+ * Runs one SMS/notification payload through a headless Flutter engine when no
+ * app engine is listening. Shared by [SmsReceiver] and [BankNotificationListener];
+ * [onDone] fires once Dart reports back or the timeout hits.
+ */
+internal fun startBackgroundEngine(appContext: Context, data: Map<String, String>, onDone: () -> Unit) {
+    val isDev = appContext.packageName.endsWith(".dev")
+    val handler = Handler(Looper.getMainLooper())
 
-            val engine = FlutterEngine(appContext)
-            GeneratedPluginRegistrant.registerWith(engine)
-
-            val channel = MethodChannel(
-                engine.dartExecutor.binaryMessenger,
-                "com.feloosy/sms_background"
-            )
-
-            val payload = HashMap<String, Any>(data).apply {
-                put("isDev", isDev)
-            }
-
-            channel.setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "ready" -> {
-                        result.success(null)
-                        channel.invokeMethod("sms", payload)
-                    }
-                    "processed" -> {
-                        result.success(null)
-                        SmsSink.markProcessed(data, appContext)
-                        DevLog.log(appContext, "NATIVE", "background engine finished")
-                        engine.destroy()
-                        pendingResult.finish()
-                    }
-                    else -> result.notImplemented()
-                }
-            }
-
-            engine.dartExecutor.executeDartEntrypoint(
-                DartExecutor.DartEntrypoint(
-                    loader.findAppBundlePath(),
-                    "package:feloosy/services/sms_background_handler.dart",
-                    "smsBackgroundHandler"
-                )
-            )
+    handler.post {
+        DevLog.log(appContext, "NATIVE", "background engine starting")
+        val loader = FlutterInjector.instance().flutterLoader()
+        if (!loader.initialized()) {
+            loader.startInitialization(appContext)
         }
+        loader.ensureInitializationComplete(appContext, null)
+
+        val engine = FlutterEngine(appContext)
+        GeneratedPluginRegistrant.registerWith(engine)
+
+        val channel = MethodChannel(
+            engine.dartExecutor.binaryMessenger,
+            "com.feloosy/sms_background"
+        )
+
+        val payload = HashMap<String, Any>(data).apply {
+            put("isDev", isDev)
+        }
+
+        var finished = false
+        fun finish(reason: String) {
+            if (finished) return
+            finished = true
+            DevLog.log(appContext, "NATIVE", "background engine $reason")
+            engine.destroy()
+            onDone()
+        }
+        handler.postDelayed({ finish("timed out") }, ENGINE_TIMEOUT_MS)
+
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "ready" -> {
+                    result.success(null)
+                    channel.invokeMethod("sms", payload)
+                }
+                "processed" -> {
+                    result.success(null)
+                    // ok=false: Dart failed before saving, so keep the
+                    // message queued for the next app open to retry.
+                    if (call.argument<Boolean>("ok") != false) {
+                        SmsSink.markProcessed(data, appContext)
+                    }
+                    finish("finished")
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        engine.dartExecutor.executeDartEntrypoint(
+            DartExecutor.DartEntrypoint(
+                loader.findAppBundlePath(),
+                "package:feloosy/services/sms_background_handler.dart",
+                "smsBackgroundHandler"
+            )
+        )
     }
 }

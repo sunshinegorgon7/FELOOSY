@@ -203,6 +203,8 @@
   "manageWalletsAlreadyExists": "توجد محفظة بهذا الاسم بالفعل",
   "manageWalletsBudgetCarryOver": "{budget} · الترحيل مفعّل",
   "manageWalletsCarryOverSuffix": "· الترحيل مفعّل",
+  "manageWalletsDeleteTitle": "حذف المحفظة؟",
+  "manageWalletsDeleteMessage": "سيتم حذف \"{name}\" وجميع معاملاتها وميزانياتها وعملياتها المتكررة نهائياً.",
 
   "smsRulesTitle": "قواعد الرسائل القصيرة",
   "smsRulesScanPast": "مسح الرسائل السابقة",
@@ -301,11 +303,11 @@
   "tutorialCarryoverTitle": "ترحيل الفائض",
   "tutorialCarryoverMessage": "فعّل الترحيل في الإعدادات ← إدارة المحافظ لأي محفظة. الميزانية غير المستخدمة من الشهر الماضي تُضاف تلقائياً لهذا الشهر.",
   "tutorialAddTitle": "إضافة معاملة",
-  "tutorialAddMessage": "اضغط زر + لتسجيل مشتريات أو فواتير أو دخل. اختر فئة لترى أين يذهب مالك.",
+  "tutorialAddMessage": "اضغط + لتسجيل مشتريات أو فواتير أو دخل. اختر فئة لترى أين تذهب أموالك. تُميَّز المعاملات المتكررة والمطابقة للرسائل بشارة صغيرة تلقائياً.",
   "tutorialBrowseTitle": "تصفح الأشهر السابقة",
   "tutorialBrowseMessage": "اضغط الأسهم أو اسحب يساراً/يميناً على الشاشة الرئيسية لمراجعة أي شهر سابق.",
   "tutorialSettingsTitle": "الإعدادات والمزيد",
-  "tutorialSettingsMessage": "غيّر العملة، وأدر الحسابات، وخصّص الفئات، وانسخ بياناتك احتياطياً من هنا.",
+  "tutorialSettingsMessage": "غيّر العملة، وأدر الحسابات، وخصّص الفئات، وأنشئ قواعد الرسائل التلقائية، وانسخ بياناتك احتياطياً من هنا.",
   "tutorialDoneTitle": "أنت جاهز!",
   "tutorialDoneMessage": "ابدأ بإضافة أول معاملة. سيتتبع FELOOSY الباقي.",
 
@@ -327,6 +329,16 @@
   "smsTermsTitle": "تفعيل استيراد الرسائل القصيرة؟",
   "smsTermsBody": "سيقرأ FELOOSY رسائل البنك القصيرة الواردة ويطابقها مع قواعدك لإنشاء معاملات تلقائياً. لا يتم تخزين نص الرسائل أو مشاركته. يمكنك تعطيل هذا في أي وقت.",
   "smsTermsEnable": "تفعيل",
+  "notifToggleLabel": "إشعارات تطبيقات البنوك",
+  "notifToggleOn": "مفعّل، يمكن تغييره من إعدادات النظام",
+  "notifToggleOff": "إنشاء معاملات تلقائياً من تطبيقات بنوكك",
+  "notifAppsLabel": "تطبيقات البنوك",
+  "notifAppsNone": "لم يتم الاختيار، اضغط للاختيار",
+  "notifAppsCount": "تم اختيار {count}",
+  "notifAppsTitle": "اختر تطبيقات بنوكك",
+  "notifAppsSearch": "ابحث عن التطبيقات",
+  "notifTermsTitle": "قراءة إشعارات تطبيقات البنوك؟",
+  "notifTermsBody": "سيقرأ FELOOSY الإشعارات فقط من تطبيقات البنوك التي تختارها ويطابقها مع قواعدك لإنشاء معاملات تلقائياً. يتم تجاهل إشعارات جميع التطبيقات الأخرى. لا يتم تخزين نص الإشعارات أو مشاركته. في الشاشة التالية، فعّل الوصول إلى الإشعارات لتطبيق FELOOSY. يمكنك إيقافه من هناك في أي وقت.",
 
   "batteryOptTitle": "لا تفوّت المعاملات",
   "batteryOptBody": "بدون هذا، قد لا يتم استيراد بعض رسائل البنك حتى تفتح التطبيق مجدداً.",
@@ -345,5 +357,42 @@
   "cloudData": "السحابة والبيانات",
   "cloudGoogleDrive": "Google Drive",
   "cloudLocal": "محلي",
-  "cloudSignInWithGoogle": "تسجيل الدخول بجوجل"
+  "cloudSignInWithGoogle": "تسجيل الدخول بجوجل",
+
+  "tourOfferSkip": "تخطٍّ",
+  "tourOfferYes": "أرني",
+  "tourOfferBody": "يمكننا أن نعرّفك على أهم ميزات FELOOSY في أقل من دقيقة.",
+  "tourOfferTitle": "هل تريد جولة سريعة؟",
+  "tutorialScanTitle": "فحص صندوق الرسائل",
+  "tutorialScanMessage": "اضغط زر الفحص لاستيراد رسائل البنك السابقة دفعة واحدة. يطابقها FELOOSY مع قواعد الرسائل ويتيح لك مراجعة كل معاملة قبل الحفظ.",
+  "homeScanSmsInbox": "فحص صندوق الرسائل",
+  "homePreviousDay": "اليوم السابق",
+  "homeNextDay": "اليوم التالي",
+  "homeErrorTransactions": "تعذّر تحميل المعاملات",
+  "homeErrorCategories": "تعذّر تحميل الفئات",
+  "dismiss": "تجاهل",
+  "restore": "استعادة",
+  "errorGeneric": "خطأ: {error}",
+  "@errorGeneric": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "dataSignInFailed": "فشل تسجيل الدخول: {error}",
+  "@dataSignInFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "licenseKeyTitle": "مفتاح الترخيص",
+  "licenseKeyLabel": "مفتاح الترخيص",
+  "licenseActivate": "تفعيل",
+  "smsRulesDismissedSuggestions": "الاقتراحات المتجاهلة",
+  "transactionSystemNotEditable": "لا يمكن تعديل معاملات النظام.",
+  "transactionEditRecurringTitle": "تعديل معاملة متكررة",
+  "transactionEditRecurringQuestion": "كيف تريد تطبيق هذا التغيير؟",
+  "transactionsTitle": "المعاملات",
+  "updateNow": "حدّث الآن",
+  "paywallPurchasePending": "الشراء قيد الانتظار — سيُفتح Pro فور تأكيد الدفع.",
+  "paywallPurchaseFailed": "فشل الشراء. لم يتم خصم أي مبلغ."
 }

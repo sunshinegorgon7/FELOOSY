@@ -8,6 +8,10 @@ class Account {
   final bool isFavorite;
   final int? monthStartDay;
   final bool carryOverEnabled;
+
+  /// Any date inside the first budget period that receives a carry-over.
+  /// Null until carry-over first runs after being enabled.
+  final DateTime? carryOverStart;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -21,6 +25,7 @@ class Account {
     required this.isFavorite,
     this.monthStartDay,
     this.carryOverEnabled = false,
+    this.carryOverStart,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -36,6 +41,8 @@ class Account {
     int? monthStartDay,
     bool clearMonthStartDay = false,
     bool? carryOverEnabled,
+    DateTime? carryOverStart,
+    bool clearCarryOverStart = false,
   }) {
     return Account(
       id: id,
@@ -50,6 +57,9 @@ class Account {
       isFavorite: isFavorite ?? this.isFavorite,
       monthStartDay: clearMonthStartDay ? null : (monthStartDay ?? this.monthStartDay),
       carryOverEnabled: carryOverEnabled ?? this.carryOverEnabled,
+      carryOverStart: clearCarryOverStart
+          ? null
+          : (carryOverStart ?? this.carryOverStart),
       createdAt: createdAt,
       updatedAt: DateTime.now(),
     );
@@ -67,6 +77,9 @@ class Account {
       isFavorite: (map['is_favorite'] as int? ?? 0) == 1,
       monthStartDay: map['month_start_day'] as int?,
       carryOverEnabled: (map['carry_over_enabled'] as int? ?? 0) == 1,
+      carryOverStart: map['carry_over_start'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(map['carry_over_start'] as int),
       createdAt:
           DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
       updatedAt:
@@ -84,6 +97,7 @@ class Account {
       'is_favorite': isFavorite ? 1 : 0,
       'month_start_day': monthStartDay,
       'carry_over_enabled': carryOverEnabled ? 1 : 0,
+      'carry_over_start': carryOverStart?.millisecondsSinceEpoch,
       'created_at': createdAt.millisecondsSinceEpoch,
       'updated_at': updatedAt.millisecondsSinceEpoch,
     };

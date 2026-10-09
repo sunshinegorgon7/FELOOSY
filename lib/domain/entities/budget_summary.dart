@@ -1,9 +1,7 @@
-import 'package:intl/intl.dart';
+import '../../core/utils/currency_formatter.dart';
 import 'budget_period.dart';
 
 class BudgetSummary {
-  static final _nf = NumberFormat('#,##0.00');
-
   final double budgetAmount;
   final double carryOverAmount;
   final double totalExpenses;
@@ -36,9 +34,11 @@ class BudgetSummary {
   bool get isOverBudget => remaining < 0;
 
   String formatAmount(double amount) {
-    final formatted = _nf.format(amount.abs());
-    return currencySymbolLeading
-        ? '$currencySymbol $formatted'
-        : '$formatted $currencySymbol';
+    return CurrencyFormatter.formatWith(
+      amount: amount,
+      symbol: currencySymbol,
+      symbolLeading: currencySymbolLeading,
+      currencyCode: currencyCode,
+    );
   }
 }

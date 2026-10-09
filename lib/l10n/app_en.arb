@@ -347,6 +347,13 @@
     }
   },
   "manageWalletsCarryOverSuffix": "· Carry-over on",
+  "manageWalletsDeleteTitle": "Delete wallet?",
+  "manageWalletsDeleteMessage": "\"{name}\" and all its transactions, budgets and recurring rules will be permanently removed.",
+  "@manageWalletsDeleteMessage": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
 
   "smsRulesTitle": "SMS Rules",
   "smsRulesScanPast": "Scan past SMS",
@@ -497,11 +504,11 @@
   "tutorialCarryoverTitle": "Carry Over Surplus",
   "tutorialCarryoverMessage": "Enable carry-over in Settings → Manage Wallets for any wallet. Unused budget from last month rolls into this month automatically.",
   "tutorialAddTitle": "Add a Transaction",
-  "tutorialAddMessage": "Tap the + button to record a purchase, bill, or income. Pick a category to see where your money goes.",
+  "tutorialAddMessage": "Tap + to record a purchase, bill, or income. Pick a category to see where your money goes. Recurring and SMS-matched entries are auto-tagged with a small badge.",
   "tutorialBrowseTitle": "Browse Past Months",
   "tutorialBrowseMessage": "Tap the arrows or swipe left/right on the home screen to review any previous month.",
   "tutorialSettingsTitle": "Settings & More",
-  "tutorialSettingsMessage": "Change currency, manage accounts, customise categories, and back up your data from here.",
+  "tutorialSettingsMessage": "Change currency, manage accounts, customise categories, set up SMS auto-creation rules, and back up your data from here.",
   "tutorialDoneTitle": "You're all set!",
   "tutorialDoneMessage": "Start by adding your first transaction. FELOOSY will track the rest.",
 
@@ -523,6 +530,21 @@
   "smsTermsTitle": "Enable SMS Auto-Import?",
   "smsTermsBody": "FELOOSY will read incoming bank SMS messages and match them against your rules to create transactions automatically. Message text is never stored or shared. You can disable this anytime.",
   "smsTermsEnable": "Enable",
+  "notifToggleLabel": "Bank App Notifications",
+  "notifToggleOn": "On, change in system settings",
+  "notifToggleOff": "Auto-create transactions from your bank apps",
+  "notifAppsLabel": "Bank apps",
+  "notifAppsNone": "None selected, tap to choose",
+  "notifAppsCount": "{count} selected",
+  "@notifAppsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "notifAppsTitle": "Choose your bank apps",
+  "notifAppsSearch": "Search apps",
+  "notifTermsTitle": "Read bank app notifications?",
+  "notifTermsBody": "FELOOSY will read notifications only from the bank apps you choose and match them against your rules to create transactions automatically. Notifications from all other apps are ignored. Notification text is never stored or shared. On the next screen, turn on Notification access for FELOOSY. You can turn it off there anytime.",
 
   "tourOfferTitle": "Take a Quick Tour?",
   "tourOfferBody": "We can walk you through FELOOSY's key features in under a minute.",
@@ -546,5 +568,38 @@
   "cloudData": "Cloud & Data",
   "cloudGoogleDrive": "Google Drive",
   "cloudLocal": "Local",
-  "cloudSignInWithGoogle": "Sign in with Google"
+  "cloudSignInWithGoogle": "Sign in with Google",
+
+  "tutorialScanTitle": "Scan SMS Inbox",
+  "tutorialScanMessage": "Tap the scan button to bulk-import past bank messages. FELOOSY matches them to your SMS rules and lets you review every transaction before saving.",
+  "homeScanSmsInbox": "Scan SMS inbox",
+  "homePreviousDay": "Previous day",
+  "homeNextDay": "Next day",
+  "homeErrorTransactions": "Error loading transactions",
+  "homeErrorCategories": "Error loading categories",
+  "dismiss": "Dismiss",
+  "restore": "Restore",
+  "errorGeneric": "Error: {error}",
+  "@errorGeneric": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "dataSignInFailed": "Sign-in failed: {error}",
+  "@dataSignInFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "licenseKeyTitle": "License Key",
+  "licenseKeyLabel": "License key",
+  "licenseActivate": "Activate",
+  "smsRulesDismissedSuggestions": "Dismissed Suggestions",
+  "transactionSystemNotEditable": "System transactions cannot be edited.",
+  "transactionEditRecurringTitle": "Edit recurring transaction",
+  "transactionEditRecurringQuestion": "How would you like to apply this change?",
+  "transactionsTitle": "Transactions",
+  "updateNow": "Update Now",
+  "paywallPurchasePending": "Purchase pending — Pro unlocks as soon as the payment is confirmed.",
+  "paywallPurchaseFailed": "Purchase failed. You have not been charged."
 }

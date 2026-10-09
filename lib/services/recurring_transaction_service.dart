@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart' show DateUtils;
 import 'package:uuid/uuid.dart';
 import '../data/models/recurring_rule.dart';
@@ -8,15 +9,41 @@ import '../data/repositories/transaction_repository.dart';
 class RecurringTransactionService {
   static const _uuid = Uuid();
 
+  /// The generation pass currently in flight, if any. App start and every
+  /// resume both trigger generation; without this guard two overlapping passes
+  /// read the same `last_generated_date` and both insert the same occurrences.
+  static Future<void>? _inFlight;
+
   static Future<void> generatePending({
     required TransactionRepository txRepo,
     required RecurringRuleRepository ruleRepo,
-  }) async {
+  }) {
+    return _inFlight ??= _generateAll(txRepo, ruleRepo)
+        .whenComplete(() => _inFlight = null);
+  }
+
+  static Future<void> _generateAll(
+    TransactionRepository txRepo,
+    RecurringRuleRepository ruleRepo,
+  ) async {
     final today = DateUtils.dateOnly(DateTime.now());
     final rules = await ruleRepo.getActive();
     for (final rule in rules) {
       await _generateForRule(rule, today, txRepo, ruleRepo);
     }
+  }
+
+  /// Deterministic UUID for one occurrence of a rule. Re-running generation
+  /// for the same (rule, date) — e.g. after the app was killed before
+  /// `last_generated_date` was saved — produces the same UUID, and the UNIQUE
+  /// constraint on transactions.uuid turns the repeat into a no-op.
+  @visibleForTesting
+  static String occurrenceUuid(String ruleUuid, DateTime date) {
+    final d = DateUtils.dateOnly(date);
+    return _uuid.v5(
+      Namespace.url.value,
+      'feloosy:recurring:$ruleUuid:${d.year}-${d.month}-${d.day}',
+    );
   }
 
   static Future<void> _generateForRule(
@@ -26,23 +53,22 @@ class RecurringTransactionService {
     RecurringRuleRepository ruleRepo,
   ) async {
     // Seed cursor just before startDate when no occurrences have been generated,
-    // so the first call to _nextOccurrenceAfter produces startDate itself.
+    // so the first call to nextOccurrenceAfter produces startDate itself.
+    final start = DateUtils.dateOnly(rule.startDate);
     DateTime cursor = rule.lastGeneratedDate != null
         ? DateUtils.dateOnly(rule.lastGeneratedDate!)
-        : DateUtils.dateOnly(rule.startDate)
-            .subtract(const Duration(days: 1));
+        : DateTime(start.year, start.month, start.day - 1);
 
     DateTime? lastGenerated;
 
     while (true) {
-      final next =
-          _nextOccurrenceAfter(cursor, rule.frequency, rule.startDate);
+      final next = nextOccurrenceAfter(cursor, rule.frequency, rule.startDate);
       if (next.isAfter(today)) break;
 
       final now = DateTime.now();
-      await txRepo.insert(
+      await txRepo.insertIfAbsent(
         Transaction(
-          uuid: _uuid.v4(),
+          uuid: occurrenceUuid(rule.uuid, next),
           accountId: rule.accountId,
           amount: rule.amount,
           type: rule.type == 'income'
@@ -67,24 +93,29 @@ class RecurringTransactionService {
 
   /// Returns the next occurrence date strictly after [cursor], anchored to
   /// [startDate]'s day-of-month for monthly/annual frequencies.
-  static DateTime _nextOccurrenceAfter(
+  ///
+  /// Day arithmetic uses the DateTime constructor (`day + 1`), never
+  /// `add(Duration(days: 1))`: a Duration is exactly 24h, so across a DST
+  /// fall-back (a 25h day) midnight + 24h lands at 23:00 the same day and the
+  /// cursor never advances — an infinite loop of duplicate inserts.
+  @visibleForTesting
+  static DateTime nextOccurrenceAfter(
     DateTime cursor,
     RecurringFrequency frequency,
     DateTime startDate,
   ) {
+    final c = DateUtils.dateOnly(cursor);
     switch (frequency) {
       case RecurringFrequency.daily:
-        return DateUtils.dateOnly(
-            cursor.add(const Duration(days: 1)));
+        return DateTime(c.year, c.month, c.day + 1);
 
       case RecurringFrequency.weekly:
-        return DateUtils.dateOnly(
-            cursor.add(const Duration(days: 7)));
+        return DateTime(c.year, c.month, c.day + 7);
 
       case RecurringFrequency.monthly:
         // Advance month by month from startDate until we pass cursor.
         DateTime candidate = DateUtils.dateOnly(startDate);
-        while (!candidate.isAfter(cursor)) {
+        while (!candidate.isAfter(c)) {
           candidate = _clampToMonth(
               candidate.year, candidate.month + 1, startDate.day);
         }
@@ -92,7 +123,7 @@ class RecurringTransactionService {
 
       case RecurringFrequency.annually:
         DateTime candidate = DateUtils.dateOnly(startDate);
-        while (!candidate.isAfter(cursor)) {
+        while (!candidate.isAfter(c)) {
           candidate = _clampToMonth(
               candidate.year + 1, startDate.month, startDate.day);
         }

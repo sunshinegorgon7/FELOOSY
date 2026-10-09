@@ -67,7 +67,7 @@ class _SmsRulesScreenState extends ConsumerState<SmsRulesScreen> {
           Expanded(
             child: rulesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Error: $e')),
+              error: (e, _) => Center(child: Text(context.l10n.errorGeneric('$e'))),
               data: (rules) {
                 final cats = catsAsync.asData?.value ?? [];
                 final accounts = ref.watch(accountsProvider).asData?.value ?? [];
@@ -101,8 +101,8 @@ class _SmsRulesScreenState extends ConsumerState<SmsRulesScreen> {
                       ),
                     ),
                     if (dismissed.isNotEmpty) ...[
-                      const SliverToBoxAdapter(
-                        child: _SectionHeader(label: 'Dismissed Suggestions'),
+                      SliverToBoxAdapter(
+                        child: _SectionHeader(label: context.l10n.smsRulesDismissedSuggestions),
                       ),
                       SliverList(
                         delegate: SliverChildBuilderDelegate(
@@ -269,7 +269,7 @@ class _DismissedTile extends StatelessWidget {
       ),
       trailing: TextButton(
         onPressed: onRestore,
-        child: const Text('Restore'),
+        child: Text(context.l10n.restore),
       ),
     );
   }

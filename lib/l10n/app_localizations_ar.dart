@@ -646,6 +646,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get manageWalletsCarryOverSuffix => '· الترحيل مفعّل';
 
   @override
+  String get manageWalletsDeleteTitle => 'حذف المحفظة؟';
+
+  @override
+  String manageWalletsDeleteMessage(String name) {
+    return 'سيتم حذف \"$name\" وجميع معاملاتها وميزانياتها وعملياتها المتكررة نهائياً.';
+  }
+
+  @override
   String get smsRulesTitle => 'قواعد الرسائل القصيرة';
 
   @override
@@ -951,7 +959,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get tutorialAddMessage =>
-      'اضغط زر + لتسجيل مشتريات أو فواتير أو دخل. اختر فئة لترى أين يذهب مالك.';
+      'اضغط + لتسجيل مشتريات أو فواتير أو دخل. اختر فئة لترى أين تذهب أموالك. تُميَّز المعاملات المتكررة والمطابقة للرسائل بشارة صغيرة تلقائياً.';
 
   @override
   String get tutorialBrowseTitle => 'تصفح الأشهر السابقة';
@@ -965,7 +973,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get tutorialSettingsMessage =>
-      'غيّر العملة، وأدر الحسابات، وخصّص الفئات، وانسخ بياناتك احتياطياً من هنا.';
+      'غيّر العملة، وأدر الحسابات، وخصّص الفئات، وأنشئ قواعد الرسائل التلقائية، وانسخ بياناتك احتياطياً من هنا.';
 
   @override
   String get tutorialDoneTitle => 'أنت جاهز!';
@@ -1027,17 +1035,50 @@ class AppLocalizationsAr extends AppLocalizations {
   String get smsTermsEnable => 'تفعيل';
 
   @override
-  String get tourOfferTitle => 'Take a Quick Tour?';
+  String get notifToggleLabel => 'إشعارات تطبيقات البنوك';
+
+  @override
+  String get notifToggleOn => 'مفعّل، يمكن تغييره من إعدادات النظام';
+
+  @override
+  String get notifToggleOff => 'إنشاء معاملات تلقائياً من تطبيقات بنوكك';
+
+  @override
+  String get notifAppsLabel => 'تطبيقات البنوك';
+
+  @override
+  String get notifAppsNone => 'لم يتم الاختيار، اضغط للاختيار';
+
+  @override
+  String notifAppsCount(int count) {
+    return 'تم اختيار $count';
+  }
+
+  @override
+  String get notifAppsTitle => 'اختر تطبيقات بنوكك';
+
+  @override
+  String get notifAppsSearch => 'ابحث عن التطبيقات';
+
+  @override
+  String get notifTermsTitle => 'قراءة إشعارات تطبيقات البنوك؟';
+
+  @override
+  String get notifTermsBody =>
+      'سيقرأ FELOOSY الإشعارات فقط من تطبيقات البنوك التي تختارها ويطابقها مع قواعدك لإنشاء معاملات تلقائياً. يتم تجاهل إشعارات جميع التطبيقات الأخرى. لا يتم تخزين نص الإشعارات أو مشاركته. في الشاشة التالية، فعّل الوصول إلى الإشعارات لتطبيق FELOOSY. يمكنك إيقافه من هناك في أي وقت.';
+
+  @override
+  String get tourOfferTitle => 'هل تريد جولة سريعة؟';
 
   @override
   String get tourOfferBody =>
-      'We can walk you through FELOOSY\'s key features in under a minute.';
+      'يمكننا أن نعرّفك على أهم ميزات FELOOSY في أقل من دقيقة.';
 
   @override
-  String get tourOfferYes => 'Show Me Around';
+  String get tourOfferYes => 'أرني';
 
   @override
-  String get tourOfferSkip => 'Skip';
+  String get tourOfferSkip => 'تخطٍّ';
 
   @override
   String get batteryOptTitle => 'لا تفوّت المعاملات';
@@ -1085,4 +1126,76 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cloudSignInWithGoogle => 'تسجيل الدخول بجوجل';
+
+  @override
+  String get tutorialScanTitle => 'فحص صندوق الرسائل';
+
+  @override
+  String get tutorialScanMessage =>
+      'اضغط زر الفحص لاستيراد رسائل البنك السابقة دفعة واحدة. يطابقها FELOOSY مع قواعد الرسائل ويتيح لك مراجعة كل معاملة قبل الحفظ.';
+
+  @override
+  String get homeScanSmsInbox => 'فحص صندوق الرسائل';
+
+  @override
+  String get homePreviousDay => 'اليوم السابق';
+
+  @override
+  String get homeNextDay => 'اليوم التالي';
+
+  @override
+  String get homeErrorTransactions => 'تعذّر تحميل المعاملات';
+
+  @override
+  String get homeErrorCategories => 'تعذّر تحميل الفئات';
+
+  @override
+  String get dismiss => 'تجاهل';
+
+  @override
+  String get restore => 'استعادة';
+
+  @override
+  String errorGeneric(String error) {
+    return 'خطأ: $error';
+  }
+
+  @override
+  String dataSignInFailed(String error) {
+    return 'فشل تسجيل الدخول: $error';
+  }
+
+  @override
+  String get licenseKeyTitle => 'مفتاح الترخيص';
+
+  @override
+  String get licenseKeyLabel => 'مفتاح الترخيص';
+
+  @override
+  String get licenseActivate => 'تفعيل';
+
+  @override
+  String get smsRulesDismissedSuggestions => 'الاقتراحات المتجاهلة';
+
+  @override
+  String get transactionSystemNotEditable => 'لا يمكن تعديل معاملات النظام.';
+
+  @override
+  String get transactionEditRecurringTitle => 'تعديل معاملة متكررة';
+
+  @override
+  String get transactionEditRecurringQuestion => 'كيف تريد تطبيق هذا التغيير؟';
+
+  @override
+  String get transactionsTitle => 'المعاملات';
+
+  @override
+  String get updateNow => 'حدّث الآن';
+
+  @override
+  String get paywallPurchasePending =>
+      'الشراء قيد الانتظار — سيُفتح Pro فور تأكيد الدفع.';
+
+  @override
+  String get paywallPurchaseFailed => 'فشل الشراء. لم يتم خصم أي مبلغ.';
 }

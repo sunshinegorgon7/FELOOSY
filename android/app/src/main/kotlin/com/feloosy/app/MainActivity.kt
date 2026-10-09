@@ -2,6 +2,9 @@ package com.feloosy.app
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import android.content.res.Configuration
 import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
@@ -24,6 +27,31 @@ class MainActivity : FlutterActivity() {
                 }
             })
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.feloosy/notifications")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isEnabled" -> result.success(
+                        NotificationManagerCompat.getEnabledListenerPackages(this)
+                            .contains(packageName)
+                    )
+                    "openSettings" -> {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        result.success(null)
+                    }
+                    "listApps" -> result.success(launchableApps())
+                    "getSelected" -> result.success(
+                        BankNotificationListener.selectedPackages(this).toList()
+                    )
+                    "setSelected" -> {
+                        BankNotificationListener.setSelectedPackages(
+                            this, call.argument<List<String>>("packages").orEmpty()
+                        )
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.feloosy/sms_inbox")
             .setMethodCallHandler { call, result ->
                 if (call.method != "scan") { result.notImplemented(); return@setMethodCallHandler }
@@ -39,6 +67,14 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    // Dart never sends "cancel" when the engine dies with the activity, so
+    // without this the sink keeps pointing at a dead engine and new SMS are
+    // pushed into the void instead of starting the background engine.
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        SmsSink.register(null, applicationContext)
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
@@ -47,6 +83,24 @@ class MainActivity : FlutterActivity() {
                     .invokeMethod("focused", null)
             }
         }
+    }
+
+    // Apps with a launcher icon, visible through the <queries> LAUNCHER entry
+    // in the manifest (no QUERY_ALL_PACKAGES needed). Bank apps always have one.
+    private fun launchableApps(): List<Map<String, String>> {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        @Suppress("DEPRECATION")
+        return packageManager.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.applicationInfo }
+            .distinctBy { it.packageName }
+            .filter { it.packageName != packageName }
+            .map {
+                mapOf(
+                    "package" to it.packageName,
+                    "label" to packageManager.getApplicationLabel(it).toString(),
+                )
+            }
+            .sortedBy { it["label"]!!.lowercase() }
     }
 
     private fun readSmsInbox(from: Long, to: Long): List<Map<String, Any>> {

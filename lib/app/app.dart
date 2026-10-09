@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:feloosy/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../dev/seed_snapshot_service.dart';
+import '../providers/access_tier_provider.dart';
 import '../providers/accounts_provider.dart';
 import '../providers/budget_provider.dart';
 import '../providers/database_provider.dart';
 import '../providers/drive_backup_provider.dart';
 import '../providers/google_auth_provider.dart';
+import '../providers/notification_access_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/transactions_provider.dart';
 import '../presentation/update_required_screen.dart';
@@ -79,9 +81,14 @@ class _FeloosyAppState extends ConsumerState<FeloosyApp>
     if (state == AppLifecycleState.resumed) {
       _scheduleWidgetSync();
       _generateRecurring();
-      if (Platform.isAndroid) _smsService.start(ref);
+      if (Platform.isAndroid) {
+        _smsService.start(ref);
+        // May have been granted/revoked in system settings while away.
+        ref.invalidate(notificationAccessProvider);
+      }
     }
     if (state == AppLifecycleState.paused &&
+        ref.read(accessTierProvider).canBackup &&
         ref.read(googleAccountProvider) != null) {
       ref.read(googleDriveBackupProvider).backup(silent: true).ignore();
     }

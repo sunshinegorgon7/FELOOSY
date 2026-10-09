@@ -1226,6 +1226,18 @@ abstract class AppLocalizations {
   /// **'· Carry-over on'**
   String get manageWalletsCarryOverSuffix;
 
+  /// No description provided for @manageWalletsDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete wallet?'**
+  String get manageWalletsDeleteTitle;
+
+  /// No description provided for @manageWalletsDeleteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'\"{name}\" and all its transactions, budgets and recurring rules will be permanently removed.'**
+  String manageWalletsDeleteMessage(String name);
+
   /// No description provided for @smsRulesTitle.
   ///
   /// In en, this message translates to:
@@ -1757,7 +1769,7 @@ abstract class AppLocalizations {
   /// No description provided for @tutorialAddMessage.
   ///
   /// In en, this message translates to:
-  /// **'Tap the + button to record a purchase, bill, or income. Pick a category to see where your money goes.'**
+  /// **'Tap + to record a purchase, bill, or income. Pick a category to see where your money goes. Recurring and SMS-matched entries are auto-tagged with a small badge.'**
   String get tutorialAddMessage;
 
   /// No description provided for @tutorialBrowseTitle.
@@ -1781,7 +1793,7 @@ abstract class AppLocalizations {
   /// No description provided for @tutorialSettingsMessage.
   ///
   /// In en, this message translates to:
-  /// **'Change currency, manage accounts, customise categories, and back up your data from here.'**
+  /// **'Change currency, manage accounts, customise categories, set up SMS auto-creation rules, and back up your data from here.'**
   String get tutorialSettingsMessage;
 
   /// No description provided for @tutorialDoneTitle.
@@ -1891,6 +1903,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enable'**
   String get smsTermsEnable;
+
+  /// No description provided for @notifToggleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank App Notifications'**
+  String get notifToggleLabel;
+
+  /// No description provided for @notifToggleOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On, change in system settings'**
+  String get notifToggleOn;
+
+  /// No description provided for @notifToggleOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-create transactions from your bank apps'**
+  String get notifToggleOff;
+
+  /// No description provided for @notifAppsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank apps'**
+  String get notifAppsLabel;
+
+  /// No description provided for @notifAppsNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None selected, tap to choose'**
+  String get notifAppsNone;
+
+  /// No description provided for @notifAppsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String notifAppsCount(int count);
+
+  /// No description provided for @notifAppsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your bank apps'**
+  String get notifAppsTitle;
+
+  /// No description provided for @notifAppsSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search apps'**
+  String get notifAppsSearch;
+
+  /// No description provided for @notifTermsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Read bank app notifications?'**
+  String get notifTermsTitle;
+
+  /// No description provided for @notifTermsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'FELOOSY will read notifications only from the bank apps you choose and match them against your rules to create transactions automatically. Notifications from all other apps are ignored. Notification text is never stored or shared. On the next screen, turn on Notification access for FELOOSY. You can turn it off there anytime.'**
+  String get notifTermsBody;
 
   /// No description provided for @tourOfferTitle.
   ///
@@ -2005,6 +2077,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sign in with Google'**
   String get cloudSignInWithGoogle;
+
+  /// No description provided for @tutorialScanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan SMS Inbox'**
+  String get tutorialScanTitle;
+
+  /// No description provided for @tutorialScanMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the scan button to bulk-import past bank messages. FELOOSY matches them to your SMS rules and lets you review every transaction before saving.'**
+  String get tutorialScanMessage;
+
+  /// No description provided for @homeScanSmsInbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan SMS inbox'**
+  String get homeScanSmsInbox;
+
+  /// No description provided for @homePreviousDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous day'**
+  String get homePreviousDay;
+
+  /// No description provided for @homeNextDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Next day'**
+  String get homeNextDay;
+
+  /// No description provided for @homeErrorTransactions.
+  ///
+  /// In en, this message translates to:
+  /// **'Error loading transactions'**
+  String get homeErrorTransactions;
+
+  /// No description provided for @homeErrorCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Error loading categories'**
+  String get homeErrorCategories;
+
+  /// No description provided for @dismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get dismiss;
+
+  /// No description provided for @restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get restore;
+
+  /// No description provided for @errorGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'Error: {error}'**
+  String errorGeneric(String error);
+
+  /// No description provided for @dataSignInFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in failed: {error}'**
+  String dataSignInFailed(String error);
+
+  /// No description provided for @licenseKeyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'License Key'**
+  String get licenseKeyTitle;
+
+  /// No description provided for @licenseKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'License key'**
+  String get licenseKeyLabel;
+
+  /// No description provided for @licenseActivate.
+  ///
+  /// In en, this message translates to:
+  /// **'Activate'**
+  String get licenseActivate;
+
+  /// No description provided for @smsRulesDismissedSuggestions.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismissed Suggestions'**
+  String get smsRulesDismissedSuggestions;
+
+  /// No description provided for @transactionSystemNotEditable.
+  ///
+  /// In en, this message translates to:
+  /// **'System transactions cannot be edited.'**
+  String get transactionSystemNotEditable;
+
+  /// No description provided for @transactionEditRecurringTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit recurring transaction'**
+  String get transactionEditRecurringTitle;
+
+  /// No description provided for @transactionEditRecurringQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'How would you like to apply this change?'**
+  String get transactionEditRecurringQuestion;
+
+  /// No description provided for @transactionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Transactions'**
+  String get transactionsTitle;
+
+  /// No description provided for @updateNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Now'**
+  String get updateNow;
+
+  /// No description provided for @paywallPurchasePending.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase pending — Pro unlocks as soon as the payment is confirmed.'**
+  String get paywallPurchasePending;
+
+  /// No description provided for @paywallPurchaseFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase failed. You have not been charged.'**
+  String get paywallPurchaseFailed;
 }
 
 class _AppLocalizationsDelegate

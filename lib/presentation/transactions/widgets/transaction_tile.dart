@@ -9,6 +9,7 @@ import '../../../data/models/category.dart';
 import '../../../data/models/recurring_rule.dart';
 import '../../../data/models/sms_rule.dart';
 import '../../../data/models/transaction.dart';
+import '../../../providers/accounts_provider.dart';
 import '../../../providers/recurring_rules_provider.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/sms_rules_provider.dart';
@@ -36,9 +37,17 @@ class TransactionTile extends ConsumerWidget {
     final isExpense = transaction.type == TransactionType.expense;
     final amountColor =
         isExpense ? AppTheme.expenseText(cs) : AppTheme.incomeText(cs);
-    final amountText = settings != null
-        ? CurrencyFormatter.format(transaction.amount, settings)
-        : transaction.amount.toStringAsFixed(2);
+    // Format in the transaction's own wallet currency, not the app default.
+    final account = ref
+        .watch(accountsProvider)
+        .value
+        ?.where((a) => a.id == transaction.accountId)
+        .firstOrNull;
+    final amountText = account != null
+        ? CurrencyFormatter.formatForAccount(transaction.amount, account)
+        : settings != null
+            ? CurrencyFormatter.format(transaction.amount, settings)
+            : transaction.amount.toStringAsFixed(2);
 
     final tileColor = isExpense
         ? AppTheme.expenseColor.withValues(alpha: 0.06)

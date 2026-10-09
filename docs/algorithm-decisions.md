@@ -48,7 +48,17 @@ Why prediction/destructive logic works the way it does. Not a changelog — this
 
 **Excluded from analysis:** `LocalAnalysisService` filters `isCarryOver` before aggregating category totals or building AI insights. Carry-over is a system adjustment, not real spending.
 
-**Triggered in:** `budget_summary_provider.dart` — calls `CarryOverService.generateIfNeeded()` on every build. Self-healing makes repeated calls harmless and self-correcting; only visiting a period actually re-syncs it, so a stale value in a period the user hasn't opened since a formula fix won't update until they view it (and, if a later period's carry-over was computed from that stale value, that later period needs a visit too to pick up the correction).
+**Anchored chain (v33):** Each account stores `carry_over_start` — a date inside the first period that receives a carry-over. Every call to `generateIfNeeded()` walks the whole chain from that anchor period up to the period containing today, recomputing each period's carry-over from the one before it (`CarryOverService.computeChain`, a pure function), and syncs all rows in one DB transaction (`TransactionRepository.syncCarryOverChain`).
+- The anchor is set lazily to the current period's start the first time carry-over runs after being enabled; the v33 migration backfilled it from each account's earliest existing carry-over row. Disabling carry-over deletes the rows and clears the anchor, so re-enabling starts a fresh chain.
+- `AccountRepository.save()` never writes `carry_over_start`, so an edit screen holding a stale `Account` can't wipe it. The service reads the anchor from the DB, not from the in-memory `Account`.
+- No rows are created before the anchor. Browsing history no longer extends the chain backwards (the previous one-level design created a carry-over for whatever old period the user opened, changing that period's totals).
+- Per period, extra rows are deleted and the kept row is re-dated to the period start — this cleans up duplicates left when `month_start_day` changes.
+
+**Rounding:** each chain value is rounded to 3 decimals (the finest ISO 4217 minor unit) before syncing. Without it, residue like `1e-13` (e.g. 333.33 + 333.33 + 333.34 vs 1000) produced a phantom "0.00" carry-over row. Rounding to 2 was rejected because it would corrupt 3-decimal currencies (KWD, BHD, JOD, OMR…).
+
+**Triggered in:** `budget_summary_provider.dart` — calls `CarryOverService.generateIfNeeded()` on every build. Because the whole anchor→today chain is recomputed, an edit to any past period propagates forward on the next load, with no need to visit the periods in between.
+
+**Rejected alternative (v33):** keep the one-level lookback (each period reads only the previous period's *stored* row). Rejected because an edit two or more periods back left every later period stale until the user visited each one in order, and because the chain's start moved whenever the user browsed history.
 
 **Implemented in:** `lib/services/carry_over_service.dart`, `lib/providers/budget_summary_provider.dart`.
 
@@ -73,6 +83,10 @@ Why prediction/destructive logic works the way it does. Not a changelog — this
 
 **Implemented in:** `RecurringTransactionService.generatePending()`.
 
+**Day arithmetic is calendar-based, never `Duration`-based.** Daily/weekly steps use `DateTime(y, m, d + 1)` / `d + 7`. `add(Duration(days: 1))` adds exactly 24h: on a DST fall-back day (25h) midnight + 24h is 23:00 the *same* day, so `dateOnly` returned the cursor unchanged and the loop inserted the same occurrence forever; weekly rules drifted a day earlier every autumn. The same rule applies to `currentDateProvider` (its midnight timer spun with zero delays for the extra hour) and to "Yesterday" labels.
+
+**Idempotent generation:** each occurrence's UUID is `uuid.v5(rule uuid + date)` and inserted with `INSERT OR IGNORE`, so re-running generation for the same (rule, date) — app killed before `last_generated_date` was saved, or two overlapping runs — can't duplicate it. `generatePending()` also coalesces concurrent calls (app start + resume) into one in-flight run.
+
 **Don't break this if you…**
 - Change how `last_generated_date` is updated — it records the *logical* occurrence date (even if clamped), not the generation timestamp.
 - Add weekly rules — weekly does NOT anchor; it rolls 7 days from last_generated_date. Only monthly/annual anchor.
@@ -89,7 +103,7 @@ Why prediction/destructive logic works the way it does. Not a changelog — this
 
 **Why include budget amount:** The same transactions with a different budget produce a meaningfully different analysis (the AI commentary on "you're over budget" changes). The budget is a legitimate cache dimension.
 
-**Implemented in:** `AiCacheRepository` + `LocalAnalysisService`.
+**Status:** the cache code (`AiCacheRepository`, `LocalAnalysisService`) was removed as unused; the `ai_analysis_cache` table remains in the schema, empty. Keep this decision if the cache comes back.
 
 **Don't break this if you…**
 - Add new transaction fields — only UUID + amount are hashed. Adding more fields to the hash without migrating existing cache entries will invalidate all cached results. If you must extend the hash, increment a cache version prefix.
@@ -103,11 +117,11 @@ Why prediction/destructive logic works the way it does. Not a changelog — this
 
 **Why:** Carriers across MENA and South Asia prefix marketing sender IDs with `AD-`, so the sender — not the body — is the reliable ad signal. Banks send promotional SMS from these IDs using the same vocabulary as real alerts ("Spend 500 EGP at …", "Get 10% off your next purchase"), which means keyword rules match them and `looksLikeTransaction()` cannot filter them out. The check is anchored at the start of the string so legitimate senders that merely begin with the letters `AD` — notably **ADCB** and **ADIB** — are never dropped. The hyphen class also accepts the non-ASCII dash variants (`‐ ‑ ‒ – —`) some aggregators emit.
 
-**Filtering happens before the dedup ledger claim** so an ad never occupies a hash slot in `sms_ledger`.
+**Filtering happens before the dedup ledger claim** so an ad never occupies a hash slot in `processed_sms`.
 
 **Implemented in two layers:**
 
-1. **Enforcement (Dart)** — `SmsParserService.isIgnoredSender()`, called from `SmsTransactionService._onSms()`, `sms_background_handler._processSms()`, and `sms_scan_sheet` (which filters the inbox list once, up front, so both the matched-rule pass and the suggestion pass inherit it). This layer is what actually keeps ads out of the ledger.
+1. **Enforcement (Dart)** — `SmsParserService.isIgnoredSender()`, called from `processIncomingSms()` in `sms_auto_processor.dart` (shared by the live foreground stream and the headless background handler), and `sms_scan_sheet` (which filters the inbox list once, up front, so both the matched-rule pass and the suggestion pass inherit it). This layer is what actually keeps ads out of the ledger.
 2. **Pre-filter (Kotlin)** — `SmsReceiver.IGNORED_SENDER` drops the broadcast before `SmsSink.push()` and before `processInBackground()`. Purely a battery optimisation: without it, every promotional SMS arriving while the app is closed spins up a full headless `FlutterEngine` just to be discarded in Dart a moment later.
 
 The duplication is deliberate and asymmetric. Because layer 1 runs on every path regardless, drift in layer 2 can only ever cost battery — it can never let an ad through. Do not invert this by removing a Dart check on the grounds that Kotlin already filters.
@@ -119,17 +133,52 @@ The duplication is deliberate and asymmetric. Because layer 1 runs on every path
 
 ---
 
-## SMS Amount Extraction (currency-agnostic regex)
+## SMS Amount Extraction
 
-**Decision:** Amount extraction strips currency symbols and thousands separators before parsing, using a currency-agnostic numeric extraction pass. A custom regex per rule (`amount_regex`) can override this for non-standard SMS formats.
+**Decision:** Amounts are extracted by trying, in order: the rule's custom `amount_regex`; `CURRENCY AMOUNT`; `AMOUNT CURRENCY`; then (unless `requireCurrencyCode`) a bare 2-decimal number. The currency list covers ISO codes, regional shorthands (LE, SR, KD, Dhs, Rs…) and Arabic names/abbreviations (ج.م, جنيه, د.إ, درهم, ر.س, ريال, د.ك, دينار).
 
-**Why:** Egyptian/Gulf SMS bank messages embed amounts in formats like "EGP 1,234.56" or "١٬٢٣٤٫٥٦ جم" (Arabic numerals). A hard-coded currency symbol list would miss formats. Stripping non-numeric characters (except `.` and `,`) before parsing handles most cases without a symbol database.
+**Normalisation first:** Arabic-Indic (٠-٩) and Extended Arabic-Indic (۰-۹) digits map to ASCII, and the Arabic separators ٫ / ٬ map to `.` / `,`, before any pattern runs (including custom regexes).
 
-**Implemented in:** `SmsParserService.extractAmount()`.
+**Word boundary before a currency:** a code may not be the tail of a longer Latin word (negative lookbehind for a letter), otherwise "SALE 50" read as `LE 50`. Amounts must start with a digit, so a stray comma after a code ("Dhs, …") falls through to the next pattern instead of returning null.
+
+**Implemented in:** `SmsParserService.extractAmount()` / `normalizeDigits()`.
 
 **Don't break this if you…**
-- Add a new locale — verify the regex still extracts correctly for comma-as-decimal-separator locales (e.g., German "1.234,56"). Current logic treats the rightmost separator as decimal.
+- Add a new locale — comma-as-decimal formats (German "1.234,56") are **not** supported; the comma is always treated as a thousands separator.
 - Change the custom regex field — it is per-rule and nullable. Null means use the default extractor.
+
+---
+
+## SMS Rule Matching
+
+**Decision:** When several active rules' keywords appear in an SMS, the **longest keyword wins** (ties keep creation order). A specific rule ("Uber Eats") must beat a general one ("Uber") regardless of which was created first — creation order was the previous tie-breaker and silently misfiled the specific case.
+
+---
+
+## Bank Notification Dedup
+
+**Decision (2026-10):** a notification's claim hash is `sender (package) + StatusBarNotification.key + text`, with no timestamp. SMS hashes on sender + body + PDU timestamp instead.
+
+**Why:** apps re-post the same notification on every update, often with a new `when`/post time. Hashing on time would turn each re-post into a new transaction. The notification key stays the same for one notification slot.
+
+**Accepted trade-off:** suppose a bank reuses one notification id for every alert, and two separate purchases produce identical text (same amount, same merchant, no balance or time in the text). Then the second purchase is treated as a duplicate. Double-counting was judged worse than this rare miss. The ledger is pruned after 30 days, so the same text can count again after that.
+
+**Rejected:** hashing on post time (re-posts become duplicates); key only (a slot reused for a different purchase would be dropped).
+
+**Implemented in:** `processIncomingSms(dedupKey:)` in `lib/services/sms_auto_processor.dart`; the key comes from `BankNotificationListener.kt`.
+
+## SMS Auto-Transaction Dedup
+
+**Decision (product owner, 2026-09):** two layers, applied in `processIncomingSms()`:
+
+1. **Redelivery ledger** — `processed_sms` holds SHA-256 of `sender + body + SMS receive timestamp` (PDU time, passed from `SmsReceiver.kt`), claimed atomically with `INSERT OR IGNORE`. It stops the foreground replay and the headless engine from both handling one message. Including the timestamp means two separate bank messages with identical text (same amount, same merchant, no balance) both count; a genuine redelivery carries the same PDU time and still collapses. Messages queued by older builds have no timestamp and hash on sender + body as before.
+2. **Manual-entry match** — the SMS is skipped only if a **manually entered** (`source = 'manual'`) transaction with the same account, amount and category exists within **±1 day** of the SMS time (`kSmsManualDuplicateWindow`).
+
+**Rejected alternative:** the previous rule — skip if *any* transaction (including earlier SMS-created ones) matched amount + category within ±3 days. It silently dropped real repeat purchases (two same-fare rides in a week). A ±3-day manual-only window was also considered and rejected as still too wide. "Never skip" was rejected because it double-counts purchases the user also typed in.
+
+**Transaction date** is the SMS receive time, not processing time — a queued message replayed on the next app open previously landed on the replay day, sometimes in the next budget period.
+
+**Scope:** the bulk inbox scan (`sms_scan_sheet`) keeps its own ±3-day review heuristic; it's a suggestion the user confirms, not an automatic insert.
 
 ---
 

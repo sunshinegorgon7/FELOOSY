@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/constants/app_info.dart';
 import '../services/remote_config_service.dart';
+import '../core/extensions/localizations_extension.dart';
 
 class UpdateRequiredScreen extends StatelessWidget {
   final RemoteConfig config;
@@ -48,7 +49,7 @@ class UpdateRequiredScreen extends StatelessWidget {
                         mode: LaunchMode.externalApplication,
                       ),
                       icon: const Icon(Icons.open_in_new, size: 18),
-                      label: const Text('Update Now'),
+                      label: Text(context.l10n.updateNow),
                     ),
                   ],
                 ],

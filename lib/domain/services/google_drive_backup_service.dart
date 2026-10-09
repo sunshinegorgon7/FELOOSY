@@ -6,6 +6,7 @@ import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sig
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sqflite/sqflite.dart';
+import '../../data/database/backup_tables.dart';
 import '../../data/database/database_helper.dart';
 import '../../providers/google_auth_provider.dart' show kDriveAppDataScope;
 
@@ -79,22 +80,14 @@ class GoogleDriveBackupService {
 
   // SHA-256 of all user data. app_settings.last_backup_at is stripped out
   // so that a freshly-written timestamp doesn't count as a content change.
-  Future<String> _computeContentHash(Database db) async {
-    final rawSettings = await db.query('app_settings', orderBy: 'id');
-    final settings = rawSettings.map((row) {
-      final copy = Map<String, Object?>.from(row);
-      copy.remove('last_backup_at');
-      copy.remove('updated_at');
-      return copy;
-    }).toList();
-
-    final tables = <String, List<Map<String, Object?>>>{
-      'accounts': await db.query('accounts', orderBy: 'id'),
-      'transactions': await db.query('transactions', orderBy: 'uuid'),
-      'budgets': await db.query('budgets', orderBy: 'id'),
-      'categories': await db.query('categories', orderBy: 'uuid'),
-      'app_settings': settings,
-    };
+  String _computeContentHash(Map<String, List<Map<String, Object?>>> dump) {
+    final tables = Map.of(dump)
+      ..['app_settings'] = dump['app_settings']!.map((row) {
+        final copy = Map<String, Object?>.from(row);
+        copy.remove('last_backup_at');
+        copy.remove('updated_at');
+        return copy;
+      }).toList();
 
     // Sort keys within each row so column ordering from SQLite is irrelevant.
     final canonical = tables.map(
@@ -111,6 +104,11 @@ class GoogleDriveBackupService {
 
     return sha256.convert(utf8.encode(jsonEncode(canonical))).toString();
   }
+
+  /// Hash of the last backup this process uploaded or confirmed unchanged.
+  /// Lets the auto-backup on every app pause skip the Drive round-trip when
+  /// nothing changed locally since then.
+  static String? _lastKnownRemoteHash;
 
   // Reads the manifest HEAD from Drive. Returns null when no backup exists yet.
   Future<({String fileId, String contentHash})?> _fetchManifest(
@@ -172,28 +170,27 @@ class GoogleDriveBackupService {
           .authorizationForScopes([kDriveAppDataScope]);
       if (auth == null) return const BackupSkipped();
     }
-    final api = await _api();
     final db = await _db.database;
+    final dump = await dumpBackupTables(db);
+    final contentHash = _computeContentHash(dump);
+    if (contentHash == _lastKnownRemoteHash) return const BackupSkipped();
 
-    final contentHash = await _computeContentHash(db);
+    final api = await _api();
     final manifest = await _fetchManifest(api);
 
     if (manifest != null && manifest.contentHash == contentHash) {
+      _lastKnownRemoteHash = contentHash;
       return const BackupSkipped();
     }
 
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final payload = jsonEncode({
-      'version': 1,
+      // v2: all kBackupTables + schema_version (v1 had 5 tables, no schema).
+      'version': 2,
+      'schema_version': DatabaseHelper.schemaVersion,
       'created_at': timestamp,
       'content_hash': contentHash,
-      'data': {
-        'accounts': await db.query('accounts'),
-        'transactions': await db.query('transactions'),
-        'budgets': await db.query('budgets'),
-        'categories': await db.query('categories'),
-        'app_settings': await db.query('app_settings'),
-      },
+      'data': dump,
     });
 
     final encrypted = await BackupEncryption.encrypt(utf8.encode(payload));
@@ -229,6 +226,7 @@ class GoogleDriveBackupService {
       {'last_backup_at': timestamp},
       where: 'id = 1',
     );
+    _lastKnownRemoteHash = contentHash;
 
     return BackupCreated(DateTime.fromMillisecondsSinceEpoch(timestamp));
   }
@@ -257,35 +255,16 @@ class GoogleDriveBackupService {
     }
 
     final json = jsonDecode(utf8.decode(jsonBytes)) as Map<String, dynamic>;
+    final schema = json['schema_version'] as int? ?? 0;
+    if (schema > DatabaseHelper.schemaVersion) {
+      throw const FormatException(
+          'This backup was made by a newer version of FELOOSY. '
+          'Update the app to restore it.');
+    }
     final tables = json['data'] as Map<String, dynamic>;
 
     final db = await _db.database;
-    await db.transaction((txn) async {
-      for (final table in [
-        'transactions',
-        'budgets',
-        'categories',
-        'accounts',
-        'app_settings',
-      ]) {
-        await txn.delete(table);
-      }
-      for (final table in [
-        'app_settings',
-        'accounts',
-        'categories',
-        'budgets',
-        'transactions',
-      ]) {
-        final rows = (tables[table] as List<dynamic>?) ?? [];
-        for (final row in rows) {
-          await txn.insert(
-            table,
-            Map<String, dynamic>.from(row as Map),
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
-        }
-      }
-    });
+    await db.transaction((txn) => restoreBackupTables(txn, tables));
+    _lastKnownRemoteHash = null;
   }
 }
