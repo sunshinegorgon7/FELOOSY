@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../app/app_theme.dart';
 import '../../core/extensions/localizations_extension.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/category_icon.dart';
 import '../../data/models/category.dart';
 import '../../providers/access_tier_provider.dart';
@@ -160,6 +161,7 @@ class _CategoryIndex extends ConsumerWidget {
       children: [
         _SummaryStrip(
           total: total,
+          currencyCode: currencyCode,
           activeCount: active.length,
         ),
         const SizedBox(height: 4),
@@ -168,6 +170,7 @@ class _CategoryIndex extends ConsumerWidget {
             category: cat,
             amount: spend[cat.uuid] ?? 0,
             total: total,
+            currencyCode: currencyCode,
           ),
         if (unused.isNotEmpty) ...[
           const SizedBox(height: 18),
@@ -178,6 +181,7 @@ class _CategoryIndex extends ConsumerWidget {
               category: cat,
               amount: 0,
               total: total,
+              currencyCode: currencyCode,
               dim: true,
             ),
         ],
@@ -191,7 +195,12 @@ class _CategoryIndex extends ConsumerWidget {
 class _SummaryStrip extends StatelessWidget {
   final double total;
   final int activeCount;
-  const _SummaryStrip({required this.total, required this.activeCount});
+  final String currencyCode;
+  const _SummaryStrip({
+    required this.total,
+    required this.activeCount,
+    required this.currencyCode,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -216,7 +225,7 @@ class _SummaryStrip extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  _fmt(total),
+                  CurrencyFormatter.formatNumber(total, currencyCode: currencyCode),
                   style: GoogleFonts.dmMono(
                     fontSize: 22,
                     fontWeight: FontWeight.w500,
@@ -265,12 +274,14 @@ class _IndexRow extends StatelessWidget {
   final Category category;
   final double amount;
   final double total;
+  final String currencyCode;
   final bool dim;
 
   const _IndexRow({
     required this.category,
     required this.amount,
     required this.total,
+    required this.currencyCode,
     this.dim = false,
   });
 
@@ -345,7 +356,10 @@ class _IndexRow extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    amount > 0 ? _fmt(amount) : '—',
+                    amount > 0
+                        ? CurrencyFormatter.formatNumber(amount,
+                            currencyCode: currencyCode)
+                        : '—',
                     style: GoogleFonts.dmMono(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
@@ -373,14 +387,4 @@ class _IndexRow extends StatelessWidget {
       ),
     );
   }
-}
-
-String _fmt(double v) {
-  final s = v.toStringAsFixed(2);
-  final parts = s.split('.');
-  final whole = parts[0].replaceAllMapped(
-    RegExp(r'(\d)(?=(\d{3})+$)'),
-    (m) => '${m[1]},',
-  );
-  return '$whole.${parts[1]}';
 }

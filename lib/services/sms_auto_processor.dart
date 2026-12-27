@@ -70,11 +70,12 @@ Future<List<Transaction>> processIncomingSms({
     return const [];
   }
 
-  final amount = SmsParserService.extractAmount(
+  final money = SmsParserService.extractMoney(
     body,
     customRegex: matched.amountRegex,
   );
-  if (amount == null || amount <= 0) {
+  final amount = money?.amount;
+  if (money == null || amount == null || amount <= 0) {
     await DevLog.log(logTag, 'rule "${matched.keyword}" matched but no amount');
     return const [];
   }
@@ -111,6 +112,13 @@ Future<List<Transaction>> processIncomingSms({
   final created = <Transaction>[];
   try {
     for (final accountId in resolvedAccountIds) {
+      // 50 USD must not be booked as 50 in an AED wallet.
+      final wallet = accounts.firstWhere((a) => a.id == accountId);
+      if (SmsParserService.isForeign(money.currencies, wallet.currencyCode)) {
+        await DevLog.log(logTag, 'account $accountId: foreign currency, skipped');
+        continue;
+      }
+
       // Second layer: skip if the user already entered this manually.
       final isDuplicate = await txRepo.hasSimilarRecent(
         accountId: accountId,

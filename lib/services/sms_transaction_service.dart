@@ -15,6 +15,7 @@ import 'sms_auto_processor.dart';
 
 class SmsTransactionService {
   static const _channel = EventChannel('com.feloosy/sms');
+  static const _queue = MethodChannel('com.feloosy/sms_inbox');
 
   StreamSubscription<dynamic>? _sub;
 
@@ -22,7 +23,16 @@ class SmsTransactionService {
     if (!Platform.isAndroid) return;
     _sub?.cancel();
     _sub = _channel.receiveBroadcastStream().listen(
-      (event) => _onSms(ref, event as Map, onCreated: onCreated),
+      (event) async {
+        try {
+          await _onSms(ref, event as Map, onCreated: onCreated);
+          // Until this arrives the message stays queued natively and is sent
+          // again on the next resume; the claim ledger stops double inserts.
+          await _queue.invokeMethod('processed', event);
+        } catch (e) {
+          await DevLog.log('FG', 'failed, left in queue: $e');
+        }
+      },
       onError: (_) {},
     );
   }

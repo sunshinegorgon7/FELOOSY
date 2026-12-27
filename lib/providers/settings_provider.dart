@@ -53,6 +53,13 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     await saveSettings(current.copyWith(smsOptIn: value));
   }
 
+  /// On while signed in to Google; drives auto-backup and its reminder.
+  Future<void> setGoogleBackupEnabled(bool value) async {
+    final current = await future;
+    if (current.googleBackupEnabled == value) return;
+    await saveSettings(current.copyWith(googleBackupEnabled: value));
+  }
+
   Future<void> setDiscreetMode(bool value) async {
     final current = state.value;
     if (current == null) return;

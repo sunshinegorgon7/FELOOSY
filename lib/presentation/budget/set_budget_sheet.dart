@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import '../../core/extensions/localizations_extension.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../providers/budget_period_provider.dart';
 import '../../providers/budget_provider.dart';
 import '../../providers/accounts_provider.dart';
@@ -26,7 +27,8 @@ class _SetBudgetSheetState extends ConsumerState<SetBudgetSheet> {
     // Pre-fill with existing budget amount if set
     final existing = ref.read(currentBudgetProvider).value;
     if (existing != null) {
-      _controller.text = existing.amount.toStringAsFixed(2);
+      _controller.text = CurrencyFormatter.formatForEdit(existing.amount,
+          currencyCode: existing.currencyCode);
     }
   }
 

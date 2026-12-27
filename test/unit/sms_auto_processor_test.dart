@@ -72,6 +72,7 @@ void main() {
 
   Future<List<Transaction>> run({
     String sender = 'BANK',
+    String? text,
     bool optedIn = true,
     Future<void> Function(Transaction)? insert,
     DateTime? timestamp,
@@ -81,7 +82,7 @@ void main() {
       processIncomingSms(
         logTag: 'TEST',
         sender: sender,
-        body: body,
+        body: text ?? body,
         timestamp: timestamp ?? now,
         rules: [rule],
         accounts: [account],
@@ -128,6 +129,11 @@ void main() {
       timestamp: now.add(const Duration(minutes: 2)),
     );
     expect(inserted, hasLength(1));
+  });
+
+  test('skips an amount in another currency than the wallet', () async {
+    await run(text: 'USD 50.00 spent at Carrefour');
+    expect(inserted, isEmpty);
   });
 
   test('ignores AD- promotional senders', () async {

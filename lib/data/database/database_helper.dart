@@ -696,14 +696,7 @@ class DatabaseHelper {
       await db.execute(
         'ALTER TABLE accounts ADD COLUMN carry_over_start INTEGER',
       );
-      await db.execute('''
-        UPDATE accounts SET carry_over_start = (
-          SELECT MIN(transaction_date) FROM transactions
-          WHERE transactions.account_id = accounts.id
-            AND source = 'carryover'
-        )
-        WHERE carry_over_enabled = 1
-      ''');
+      await backfillCarryOverStart(db);
       // Every period query filters on account + date range.
       await db.execute('''
         CREATE INDEX IF NOT EXISTS idx_transactions_account_date
@@ -711,6 +704,33 @@ class DatabaseHelper {
       ''');
       debugPrint('[DB] v33 done: carry_over_start + account/date index');
     }
+  }
+
+  /// Anchors carry-over chains that have rows but no start date: databases
+  /// upgraded to v33, and backups made before it.
+  static Future<void> backfillCarryOverStart(DatabaseExecutor db) =>
+      db.execute('''
+        UPDATE accounts SET carry_over_start = (
+          SELECT MIN(transaction_date) FROM transactions
+          WHERE transactions.account_id = accounts.id
+            AND source = 'carryover'
+        )
+        WHERE carry_over_enabled = 1 AND carry_over_start IS NULL
+      ''');
+
+  /// Adds built-in categories that aren't there yet; existing ones are kept.
+  static Future<void> insertMissingBuiltInCategories(
+      DatabaseExecutor db) async {
+    final batch = db.batch();
+    for (final cat in [
+      ...buildDefaultCategories().map((c) => c.toMap()),
+      ...buildBrandCategories().map((c) => c.toMap()),
+      _carryOverCategoryMap(DateTime.now().millisecondsSinceEpoch),
+    ]) {
+      batch.insert('categories', cat,
+          conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    await batch.commit(noResult: true);
   }
 
   static Map<String, dynamic> _carryOverCategoryMap(int createdAt) => {
@@ -741,15 +761,7 @@ class DatabaseHelper {
       'updated_at': now,
     });
 
-    final batch = db.batch();
-    for (final cat in buildDefaultCategories()) {
-      batch.insert('categories', cat.toMap());
-    }
-    for (final cat in buildBrandCategories()) {
-      batch.insert('categories', cat.toMap());
-    }
-    batch.insert('categories', _carryOverCategoryMap(now));
-    await batch.commit(noResult: true);
+    await insertMissingBuiltInCategories(db);
   }
 
   Future<void> resetAll() async {

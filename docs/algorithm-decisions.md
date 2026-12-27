@@ -51,6 +51,7 @@ Why prediction/destructive logic works the way it does. Not a changelog — this
 **Anchored chain (v33):** Each account stores `carry_over_start` — a date inside the first period that receives a carry-over. Every call to `generateIfNeeded()` walks the whole chain from that anchor period up to the period containing today, recomputing each period's carry-over from the one before it (`CarryOverService.computeChain`, a pure function), and syncs all rows in one DB transaction (`TransactionRepository.syncCarryOverChain`).
 - The anchor is set lazily to the current period's start the first time carry-over runs after being enabled; the v33 migration backfilled it from each account's earliest existing carry-over row. Disabling carry-over deletes the rows and clears the anchor, so re-enabling starts a fresh chain.
 - `AccountRepository.save()` never writes `carry_over_start`, so an edit screen holding a stale `Account` can't wipe it. The service reads the anchor from the DB, not from the in-memory `Account`.
+- Restore runs the same backfill as the v33 migration, because older backups have no anchor. Without it the chain restarted at the current period and older carry-over rows were deleted.
 - No rows are created before the anchor. Browsing history no longer extends the chain backwards (the previous one-level design created a carry-over for whatever old period the user opened, changing that period's totals).
 - Per period, extra rows are deleted and the kept row is re-dated to the period start — this cleans up duplicates left when `month_start_day` changes.
 
@@ -137,6 +138,10 @@ The duplication is deliberate and asymmetric. Because layer 1 runs on every path
 
 **Decision:** Amounts are extracted by trying, in order: the rule's custom `amount_regex`; `CURRENCY AMOUNT`; `AMOUNT CURRENCY`; then (unless `requireCurrencyCode`) a bare 2-decimal number. The currency list covers ISO codes, regional shorthands (LE, SR, KD, Dhs, Rs…) and Arabic names/abbreviations (ج.م, جنيه, د.إ, درهم, ر.س, ريال, د.ك, دينار).
 
+**Amount before currency vs. after (2026-12):** both forms are searched and the match that starts first wins, because the transaction amount comes before the balance ("Purchase of 150.00 EGP … balance EGP 3,000" is 150). If both matches share one currency word ("Card 1234 AED 50"), the number after the currency wins. Known limit: "150.00 EGP 12/05" reads as 12.
+
+**Foreign currency (product owner, 2026-12):** when the amount's currency can't be the wallet's, that wallet is skipped, both live and in the inbox scan, with no notice. Rejected: saving the raw number (50 USD became 50 AED) and listing it unticked in the scan. Shared names (ريال, Rs, درهم) match any currency they can stand for. Amounts from a custom regex or without a currency are never treated as foreign.
+
 **Normalisation first:** Arabic-Indic (٠-٩) and Extended Arabic-Indic (۰-۹) digits map to ASCII, and the Arabic separators ٫ / ٬ map to `.` / `,`, before any pattern runs (including custom regexes).
 
 **Word boundary before a currency:** a code may not be the tail of a longer Latin word (negative lookbehind for a letter), otherwise "SALE 50" read as `LE 50`. Amounts must start with a digit, so a stray comma after a code ("Dhs, …") falls through to the next pattern instead of returning null.
@@ -176,9 +181,27 @@ The duplication is deliberate and asymmetric. Because layer 1 runs on every path
 
 **Rejected alternative:** the previous rule — skip if *any* transaction (including earlier SMS-created ones) matched amount + category within ±3 days. It silently dropped real repeat purchases (two same-fare rides in a week). A ±3-day manual-only window was also considered and rejected as still too wide. "Never skip" was rejected because it double-counts purchases the user also typed in.
 
+**Native queue:** `SmsSink` stores every message and removes it only after Dart reports `processed`. A failed save is sent again on the next resume; the ledger rejects repeats.
+
 **Transaction date** is the SMS receive time, not processing time — a queued message replayed on the next app open previously landed on the replay day, sometimes in the next budget period.
 
 **Scope:** the bulk inbox scan (`sms_scan_sheet`) keeps its own ±3-day review heuristic; it's a suggestion the user confirms, not an automatic insert.
+
+---
+
+## Zero Budget Rows
+
+**Decision (2026-12):** the first transaction in a period writes a budget row, with amount 0 when the wallet has no default. When a default is saved later, only the **current** period's 0 row is replaced (`BudgetRepository.fillZero`). Past 0 rows stay, so setting a default never rewrites old balances or carry-over.
+
+**Every path that adds a transaction locks the budget** (`BudgetRepository.ensureForDate`): manual, live and background SMS, inbox scan, recurring. Periods without a row follow the wallet's default, so one missed path lets a new default rewrite that month and all carry-over after it. The budget is written *before* the transaction, because a failure after the insert would make an SMS retry add it twice.
+
+---
+
+## Auto-Backup on a Fresh Install
+
+**Decision (2026-12):** a silent backup is skipped when the local database is newer than the last Drive backup (oldest category `created_at` vs. the manifest's `backed_up_at`). Otherwise a new phone that hasn't restored yet uploads near-empty backups until the real ones are pruned. A restore brings back the old dates and a manual backup updates the manifest; either one turns auto-backup on again.
+
+**Rejected:** checking `last_backup_at` — a settings save from stale state can reset it to null, which would stop backups for existing users.
 
 ---
 

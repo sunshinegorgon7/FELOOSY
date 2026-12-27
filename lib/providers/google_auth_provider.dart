@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'settings_provider.dart';
 
 const kDriveAppDataScope = 'https://www.googleapis.com/auth/drive.appdata';
 
@@ -42,7 +43,10 @@ class GoogleAccountNotifier extends Notifier<GoogleSignInAccount?> {
       );
       final account = await GoogleSignIn.instance
           .attemptLightweightAuthentication();
-      if (account != null) state = account;
+      if (account != null) {
+        state = account;
+        await _setBackupEnabled(true);
+      }
     } catch (_) {
       // Sign-in unavailable (e.g. missing Play Services on emulator).
     }
@@ -61,12 +65,17 @@ class GoogleAccountNotifier extends Notifier<GoogleSignInAccount?> {
       value: '${DateTime.now().millisecondsSinceEpoch}',
     );
     state = account;
+    await _setBackupEnabled(true);
   }
 
   Future<void> signOut() async {
     await GoogleSignIn.instance.disconnect();
     state = null;
+    await _setBackupEnabled(false);
   }
+
+  Future<void> _setBackupEnabled(bool value) =>
+      ref.read(settingsProvider.notifier).setGoogleBackupEnabled(value);
 }
 
 final googleAccountProvider =

@@ -21,4 +21,10 @@ void main() {
       '5.00 AED',
     );
   });
+
+  test('formatForEdit never changes the stored value', () {
+    expect(CurrencyFormatter.formatForEdit(1.255, currencyCode: 'KWD'), '1.255');
+    expect(CurrencyFormatter.formatForEdit(5, currencyCode: 'AED'), '5.00');
+    expect(CurrencyFormatter.formatForEdit(100.5, currencyCode: 'JPY'), '100.5');
+  });
 }

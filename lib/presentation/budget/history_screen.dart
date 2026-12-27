@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../app/app_theme.dart';
 import '../../core/widgets/discreet_amount.dart';
 import '../../core/extensions/localizations_extension.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../data/models/category.dart';
 import '../../data/models/transaction.dart';
 import '../../providers/accounts_provider.dart';
@@ -77,8 +78,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     transactions: group.txs,
                     cats: cats,
                     isPeriodComplete: group.isPeriodComplete,
-                    currencySymbol: account?.currencySymbol ?? '',
-                    symbolLeading: account?.currencySymbolLeading ?? false,
+                    currencyCode: account?.currencyCode,
                   ),
             ],
           );
@@ -224,16 +224,14 @@ class _MonthCard extends ConsumerStatefulWidget {
   final List<Transaction> transactions;
   final List<Category> cats;
   final bool isPeriodComplete;
-  final String currencySymbol;
-  final bool symbolLeading;
+  final String? currencyCode;
 
   const _MonthCard({
     required this.monthLabel,
     required this.transactions,
     required this.cats,
     required this.isPeriodComplete,
-    required this.currencySymbol,
-    required this.symbolLeading,
+    required this.currencyCode,
   });
 
   @override
@@ -307,7 +305,7 @@ class _MonthCardState extends ConsumerState<_MonthCard> {
                   if (incomeTotal > 0)
                     DiscreetAmount(
                       child: Text(
-                        '+${_fmt(incomeTotal)}',
+                        '+${CurrencyFormatter.formatNumber(incomeTotal, currencyCode: widget.currencyCode)}',
                         style: GoogleFonts.dmMono(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
@@ -320,7 +318,7 @@ class _MonthCardState extends ConsumerState<_MonthCard> {
                   if (expenseTotal > 0)
                     DiscreetAmount(
                       child: Text(
-                        '−${_fmt(expenseTotal)}',
+                        '−${CurrencyFormatter.formatNumber(expenseTotal, currencyCode: widget.currencyCode)}',
                         style: GoogleFonts.dmMono(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
@@ -360,6 +358,7 @@ class _MonthCardState extends ConsumerState<_MonthCard> {
                           padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
                           child: _MonthBarChart(
                             stats: topStats,
+                            currencyCode: widget.currencyCode,
                             selectedCategoryUuid: _selectedCategoryUuid,
                             onTap: (uuid) => setState(() {
                               _selectedCategoryUuid =
@@ -477,11 +476,13 @@ class _MonthCardState extends ConsumerState<_MonthCard> {
 
 class _MonthBarChart extends StatefulWidget {
   final List<_CatStat> stats;
+  final String? currencyCode;
   final String? selectedCategoryUuid;
   final void Function(String) onTap;
 
   const _MonthBarChart({
     required this.stats,
+    required this.currencyCode,
     required this.selectedCategoryUuid,
     required this.onTap,
   });
@@ -546,7 +547,8 @@ class _MonthBarChartState extends State<_MonthBarChart> {
                           right: 0,
                           child: DiscreetAmount(
                             child: Text(
-                              _fmt(stat.amount),
+                              CurrencyFormatter.formatNumber(stat.amount,
+                                  currencyCode: widget.currencyCode),
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w500,
@@ -602,16 +604,4 @@ class _MonthBarChartState extends State<_MonthBarChart> {
       }).toList(),
     );
   }
-}
-
-// ---------------------------------------------------------------------------
-
-String _fmt(double v) {
-  final s = v.toStringAsFixed(2);
-  final parts = s.split('.');
-  final whole = parts[0].replaceAllMapped(
-    RegExp(r'(\d)(?=(\d{3})+$)'),
-    (m) => '${m[1]},',
-  );
-  return '$whole.${parts[1]}';
 }

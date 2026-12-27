@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/utils/month_calculator.dart';
-import '../data/models/budget.dart';
 import '../data/models/transaction.dart';
 import 'accounts_provider.dart';
 import 'budget_period_provider.dart';
@@ -25,8 +24,8 @@ class TransactionsNotifier extends AsyncNotifier<List<Transaction>> {
   }
 
   Future<void> add(Transaction tx) async {
-    await ref.read(transactionRepositoryProvider).insert(tx);
     await _ensureBudgetExists(tx);
+    await ref.read(transactionRepositoryProvider).insert(tx);
     ref.invalidateSelf();
     ref.invalidate(transactionPeriodOffsetsProvider);
   }
@@ -41,50 +40,25 @@ class TransactionsNotifier extends AsyncNotifier<List<Transaction>> {
   }
 
   Future<void> edit(Transaction tx) async {
-    await ref.read(transactionRepositoryProvider).save(tx);
     await _ensureBudgetExists(tx);
+    await ref.read(transactionRepositoryProvider).save(tx);
     ref.invalidateSelf();
     ref.invalidate(transactionPeriodOffsetsProvider);
   }
 
-  /// Creates a budget row for the month the transaction falls in, if one does
-  /// not already exist. Uses the account's month-start-day override when set,
-  /// otherwise falls back to the global setting.
+  /// Creates a budget row for the period the transaction falls in, if there is
+  /// none yet.
   Future<void> _ensureBudgetExists(Transaction tx) async {
     final accounts = ref.read(accountsProvider).value ?? [];
     final account = accounts.where((a) => a.id == tx.accountId).firstOrNull;
-    if (account?.id == null) return;
+    if (account == null) return;
 
-    final globalDay =
-        ref.read(settingsProvider).whenOrNull(data: (s) => s.monthStartDay) ??
-        1;
-    final monthStartDay = account!.monthStartDay ?? globalDay;
-
-    final period = MonthCalculator.periodContaining(
-      tx.transactionDate,
-      monthStartDay,
-    );
-
-    final budgetRepo = ref.read(budgetRepositoryProvider);
-    final existing = await budgetRepo.getForPeriod(
-      period.budgetYear,
-      period.budgetMonth,
-      accountId: account.id!,
-    );
-    if (existing != null) return;
-
-    final now = DateTime.now();
-    await budgetRepo.upsert(
-      Budget(
-        accountId: account.id!,
-        year: period.budgetYear,
-        month: period.budgetMonth,
-        amount: account.defaultMonthlyBudget ?? 0,
-        currencyCode: account.currencyCode,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
+    await ref.read(budgetRepositoryProvider).ensureForDate(
+          account,
+          tx.transactionDate,
+          globalMonthStartDay:
+              ref.read(settingsProvider).value?.monthStartDay ?? 1,
+        );
     ref.invalidate(currentBudgetProvider);
   }
 }

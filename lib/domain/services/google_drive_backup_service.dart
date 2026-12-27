@@ -111,7 +111,8 @@ class GoogleDriveBackupService {
   static String? _lastKnownRemoteHash;
 
   // Reads the manifest HEAD from Drive. Returns null when no backup exists yet.
-  Future<({String fileId, String contentHash})?> _fetchManifest(
+  Future<({String fileId, String contentHash, int? backedUpAt})?>
+      _fetchManifest(
       drive.DriveApi api) async {
     final list = await api.files.list(
       spaces: 'appDataFolder',
@@ -127,7 +128,11 @@ class GoogleDriveBackupService {
     ) as drive.Media;
     final bytes = await media.stream.expand((x) => x).toList();
     final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-    return (fileId: file.id!, contentHash: json['content_hash'] as String);
+    return (
+      fileId: file.id!,
+      contentHash: json['content_hash'] as String,
+      backedUpAt: json['backed_up_at'] as int?,
+    );
   }
 
   Future<void> _saveManifest(
@@ -180,6 +185,15 @@ class GoogleDriveBackupService {
 
     if (manifest != null && manifest.contentHash == contentHash) {
       _lastKnownRemoteHash = contentHash;
+      return const BackupSkipped();
+    }
+
+    // A database created after the last backup is a fresh install that hasn't
+    // been restored. Auto-uploading it would, after _maxBackups pauses, prune
+    // every real backup. Restoring or backing up by hand lifts this.
+    if (silent &&
+        manifest?.backedUpAt != null &&
+        await databaseCreatedAt(db) > manifest!.backedUpAt!) {
       return const BackupSkipped();
     }
 

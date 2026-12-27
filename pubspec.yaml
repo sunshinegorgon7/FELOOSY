@@ -67,6 +67,7 @@ dev_dependencies:
 
   # App icon generation
   flutter_launcher_icons: ^0.14.1
+  sqflite_common_ffi: ">=2.3.0 <2.4.0"
 
 flutter_launcher_icons:
   android: true

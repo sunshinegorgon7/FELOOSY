@@ -77,6 +77,19 @@ flutter build ios -t lib/main.dart
 
 The codebase uses no code generation (no Riverpod/Freezed/json generated files).
 
+## Release signing
+
+Release builds use the key described in `android/key.properties` (not in git). Without that file they fall back to the debug key, which is only good for local testing.
+
+```properties
+storeFile=release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+`storeFile` is relative to `android/`. The GitHub build needs these secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Register the key's SHA-1 for `com.feloosy.app` in Firebase, or Google sign-in will fail.
+
 ## Architecture
 
 ```text

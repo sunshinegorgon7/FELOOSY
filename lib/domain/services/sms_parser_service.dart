@@ -39,6 +39,35 @@ class SmsParserService {
   static const _shorthandCodes =
       r'LE|SR|KD|BD|JD|Dhs?|Rs\.?|KSh|RM|Rp|Tk|TL|R\$';
 
+  // Shorthands and Arabic names → the currencies they can stand for. Several
+  // countries share a name (ريال, Rs), so each maps to every candidate.
+  // Keys are upper-case with dots and spaces removed; ISO codes stand for
+  // themselves.
+  static const _currencyAliases = <String, Set<String>>{
+    'LE': {'EGP'},
+    'SR': {'SAR'},
+    'KD': {'KWD'},
+    'BD': {'BHD'},
+    'JD': {'JOD'},
+    'DH': {'AED', 'MAD'},
+    'DHS': {'AED', 'MAD'},
+    'RS': {'INR', 'PKR', 'LKR', 'NPR'},
+    'KSH': {'KES'},
+    'RM': {'MYR'},
+    'RP': {'IDR'},
+    'TK': {'BDT'},
+    'TL': {'TRY'},
+    r'R$': {'BRL'},
+    'جم': {'EGP'},
+    'جنيه': {'EGP'},
+    'دإ': {'AED'},
+    'درهم': {'AED', 'MAD'},
+    'رس': {'SAR'},
+    'ريال': {'SAR', 'QAR', 'OMR', 'YER'},
+    'دك': {'KWD'},
+    'دينار': {'KWD', 'BHD', 'JOD', 'IQD', 'TND', 'DZD', 'LYD'},
+  };
+
   // A currency code must not be the tail of a longer Latin word — otherwise
   // "SALE 50" reads as LE 50 and "BARS 20" as Rs 20.
   static const _notAfterLetter = r'(?<![A-Za-z])';
@@ -83,6 +112,19 @@ class SmsParserService {
     String rawBody, {
     String? customRegex,
     bool requireCurrencyCode = false,
+  }) =>
+      extractMoney(
+        rawBody,
+        customRegex: customRegex,
+        requireCurrencyCode: requireCurrencyCode,
+      )?.amount;
+
+  /// Like [extractAmount], plus the currencies the amount may be in. The set is
+  /// empty when unknown: a bare number, or an amount found by a custom regex.
+  static ({double amount, Set<String> currencies})? extractMoney(
+    String rawBody, {
+    String? customRegex,
+    bool requireCurrencyCode = false,
   }) {
     final body = normalizeDigits(rawBody);
     if (customRegex != null && customRegex.isNotEmpty) {
@@ -91,7 +133,7 @@ class SmsParserService {
         if (match != null) {
           final raw = (match.groupCount >= 1 ? match.group(1) : match.group(0))
               ?.replaceAll(',', '');
-          return double.tryParse(raw ?? '');
+          return _money(raw, null);
         }
       } catch (_) {
         // fall through to built-in patterns
@@ -102,22 +144,28 @@ class SmsParserService {
     // Covers: "AED 50.00", "AED50.00", "AED 16,000.00", "AED16,000.00",
     //         "AED16000.00", "AED 160000.00", "KD 25.000", "LE 500", "SR 1,250"
     final p1 = RegExp(
-      '$_notAfterLetter(?:(?:$_currencyCodes)\\s*'
-      '|(?:$_shorthandCodes)(?:\\s+|(?<=[.\$])\\s*))($_amountPattern)',
+      '$_notAfterLetter(?:($_currencyCodes)\\s*'
+      '|($_shorthandCodes)(?:\\s+|(?<=[.\$])\\s*))($_amountPattern)',
       caseSensitive: false,
     );
-    final v1 = _parseGroup(p1.firstMatch(body));
-    if (v1 != null) return v1;
+    final m1 = p1.firstMatch(body);
 
     // Pattern 2: AMOUNT CURRENCY
     // Covers: "150.00 EGP", "1,500.000 KWD", "250AED", "5,000 Rs."
     // (?!\w) prevents matching currency code mid-word (e.g. "SAED" won't grab "AED")
     final p2 = RegExp(
-      '($_amountPattern)\\s*(?:$_currencyCodes|$_shorthandCodes)(?!\\w)',
+      '($_amountPattern)\\s*($_currencyCodes|$_shorthandCodes)(?!\\w)',
       caseSensitive: false,
     );
-    final v2 = _parseGroup(p2.firstMatch(body));
-    if (v2 != null) return v2;
+    final m2 = p2.firstMatch(body);
+
+    // The transaction amount comes before the balance, so the earlier match
+    // wins. When both claim the same currency word ("Card 1234 AED 50"), the
+    // number after it is the amount.
+    if (m2 != null && (m1 == null || m2.end <= m1.start)) {
+      return _money(m2.group(1), m2.group(2));
+    }
+    if (m1 != null) return _money(m1.group(3), m1.group(1) ?? m1.group(2));
 
     // Pattern 3: Fallback — any decimal with exactly 2 d.p.
     // Skipped when requireCurrencyCode = true to avoid matching timestamps
@@ -126,15 +174,26 @@ class SmsParserService {
       final p3 = RegExp(r'\b([\d,]+\.\d{2})\b');
       final m3 = p3.firstMatch(body);
       if (m3 != null) {
-        return double.tryParse(m3.group(1)!.replaceAll(',', ''));
+        return _money(m3.group(1), null);
       }
     }
 
     return null;
   }
 
-  static double? _parseGroup(RegExpMatch? m) =>
-      m == null ? null : double.tryParse(m.group(1)!.replaceAll(',', ''));
+  static ({double amount, Set<String> currencies})? _money(
+      String? rawAmount, String? token) {
+    final amount = double.tryParse((rawAmount ?? '').replaceAll(',', ''));
+    if (amount == null) return null;
+    if (token == null) return (amount: amount, currencies: const {});
+    final key = token.replaceAll(RegExp(r'[.\s]'), '').toUpperCase();
+    return (amount: amount, currencies: _currencyAliases[key] ?? {key});
+  }
+
+  /// True when an amount in [currencies] can't belong to a wallet in
+  /// [walletCurrency]. Unknown currency (empty set) is not treated as foreign.
+  static bool isForeign(Set<String> currencies, String walletCurrency) =>
+      currencies.isNotEmpty && !currencies.contains(walletCurrency);
 
   // Promotional / marketing sender IDs. Carriers across MENA and South Asia
   // prefix advertising sender IDs with "AD-" (e.g. "AD-CIB", "AD-EMIRATESNBD"),
@@ -193,12 +252,20 @@ class SmsParserService {
     caseSensitive: false,
   );
 
+  // Arabic counterpart: "عند / لدى VENDOR", ending at punctuation or at the
+  // date, amount or card that usually follows.
+  static final _vendorAtPatternArabic = RegExp(
+    r"(?:^|\s)(?:عند|لدى)\s+([A-Za-z0-9\u0621-\u064A][A-Za-z0-9\u0621-\u064A &\-'.]{1,49}?)"
+    r'(?:\s*[,،]|\s+(?:في|بتاريخ|يوم|بمبلغ|بقيمة|من|باستخدام|ببطاقة)(?=\s)|\s*\.(?:\s|$)|\s*$)',
+  );
+
   /// Extracts the merchant/vendor name from a bank transaction SMS body.
   ///
   /// Returns null when no "at VENDOR" pattern is found — caller should fall
   /// back to the SMS sender name in that case.
   static String? extractVendor(String body) {
-    final match = _vendorAtPattern.firstMatch(body);
+    final match = _vendorAtPattern.firstMatch(body) ??
+        _vendorAtPatternArabic.firstMatch(body);
     return match?.group(1)?.trim();
   }
 
@@ -244,8 +311,9 @@ class SmsParserService {
     r'|zahlung|abbuchung|lastschrift|kartenzahlung|auszahlung'
     // Turkish
     r'|harcama|[oö]deme|i[sş]lem|kartla\s+[oö]deme|nakit\s+[cç]ekim'
-    // Arabic (bank SMS in MENA)
-    r'|خصم|سحب|شراء|دفع|عملية|مبلغ)\b',
+    r')\b'
+    // Arabic (bank SMS in MENA). Outside \b, which only knows Latin letters.
+    r'|خصم|سحب|شراء|دفع|عملية|مبلغ',
     caseSensitive: false,
   );
 
@@ -254,20 +322,21 @@ class SmsParserService {
     r'\b(NEFT|IMPS|RTGS|SWIFT|UPI|SEPA|ACH|EFT|IBAN'
     r'|transfer(?:red)?\s+to|to\s+(?:a\/c|account|card|mobile)|sent\s+to'
     r'|wire\s+transfer|fund\s+transfer|bank\s+transfer'
-    r'|transferencia\s+a|virement|[uü]berweisung)\b',
+    r'|transferencia\s+a|virement|[uü]berweisung)\b|تحويل|حوالة',
     caseSensitive: false,
   );
 
   // Negative gate: salary/income — user prefers not to create rules for these.
   static final _salaryExclusionPattern = RegExp(
-    r'\b(salary|income|payroll|stipend|pay\s*slip)\b',
+    r'\b(salary|income|payroll|stipend|pay\s*slip)\b|راتب',
     caseSensitive: false,
   );
 
   // Negative gate: OTP and security messages (usually already filtered by
   // the AD- sender prefix, but some banks send OTPs from their normal sender).
   static final _otpExclusionPattern = RegExp(
-    r'\b(OTP|one.time\s+pass(?:word|code)?|passcode|verification\s+code|authentication\s+code)\b',
+    r'\b(OTP|one.time\s+pass(?:word|code)?|passcode|verification\s+code|authentication\s+code)\b'
+    r'|رمز\s+(?:ال)?(?:تحقق|تأكيد|تاكيد|سري|دخول|مرور)|كلمة\s+(?:ال)?(?:مرور|سر)',
     caseSensitive: false,
   );
 

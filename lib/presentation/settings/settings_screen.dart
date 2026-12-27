@@ -23,7 +23,9 @@ import '../../providers/budget_provider.dart';
 import '../../providers/categories_provider.dart';
 import '../../providers/google_auth_provider.dart';
 import '../../providers/notification_access_provider.dart';
+import '../../providers/recurring_rules_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/sms_rules_provider.dart';
 import '../../providers/transactions_provider.dart';
 import '../../providers/accounts_provider.dart';
 import '../../providers/access_tier_provider.dart';
@@ -451,16 +453,24 @@ class _SettingsBody extends ConsumerWidget {
   }
 
   Future<void> _resetApp(BuildContext context, WidgetRef ref) async {
+    final google = ref.read(googleAccountProvider.notifier);
     await DatabaseHelper.instance.resetAll();
-    await ref.read(googleAccountProvider.notifier).signOut();
     ref.invalidate(transactionsProvider);
     ref.invalidate(transactionPeriodOffsetsProvider);
     ref.invalidate(categoriesProvider);
     ref.invalidate(currentBudgetProvider);
     ref.invalidate(settingsProvider);
     ref.invalidate(accountsProvider);
+    ref.invalidate(smsRulesProvider);
+    ref.invalidate(recurringRulesProvider);
     if (context.mounted) {
       context.go('/');
+    }
+    // Last: it needs the network, and a failure must not leave old data shown.
+    try {
+      await google.signOut();
+    } catch (e) {
+      debugPrint('Sign-out after reset failed: $e');
     }
   }
 
