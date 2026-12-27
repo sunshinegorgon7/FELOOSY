@@ -10,7 +10,7 @@ FELOOSY is a Flutter personal budgeting app for iOS and Android. Local-first SQL
 |---|---|---|
 | **Language / SDK** | Dart | `^3.11.5` |
 | **Framework** | Flutter | current stable |
-| **App version** | — | `1.5.0+310` (pubspec + app_info.dart must stay in sync) |
+| **App version** | — | `1.5.1+311` (pubspec + app_info.dart must stay in sync) |
 | **State management** | flutter_riverpod | `^3.3.1` |
 | **Database** | sqflite (SQLite v33) | `^2.3.3` |
 | **Navigation** | go_router (path-based, 14 routes) | `^17.2.2` |
@@ -96,7 +96,7 @@ UI (presentation/) → Providers (providers/) → Repositories (data/repositorie
 | `budgets` | id, account_id, year, month, amount, currency_code — unique (account_id, year, month) |
 | `categories` | id, uuid, name, color_value, icon_code_point, icon_font_family, is_custom, is_active, sort_order, transaction_type, logo_url (always NULL — feature removed v30), currency_hint |
 | `app_settings` | singleton (id=1): theme_mode, color_theme, currency_code, currency_symbol, currency_symbol_leading, month_start_day, google_backup_enabled, last_backup_at, default_monthly_budget, tutorial_completed, favorite_account_id, privacy_accepted_at, language_code, sms_opt_in, discreet_mode |
-| `sms_rules` | id, keyword, description, category_uuid, transaction_type, amount_regex, is_active, created_at |
+| `sms_rules` | id, keyword, description, category_uuid, transaction_type (expense/income/ignore), amount_regex, is_active, created_at |
 | `sms_rule_accounts` | id, sms_rule_id → sms_rules(id), account_id — UNIQUE(sms_rule_id, account_id) — many-to-many junction |
 | `sms_suggestion_feedback` | id, keyword, action, created_at |
 | `recurring_rules` | uuid (PK), account_id, amount, type, description, category_uuid, frequency (daily/weekly/monthly/annually), start_date, last_generated_date, is_active, created_at, updated_at |

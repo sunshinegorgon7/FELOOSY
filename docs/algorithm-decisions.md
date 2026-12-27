@@ -158,6 +158,8 @@ The duplication is deliberate and asymmetric. Because layer 1 runs on every path
 
 **Decision:** When several active rules' keywords appear in an SMS, the **longest keyword wins** (ties keep creation order). A specific rule ("Uber Eats") must beat a general one ("Uber") regardless of which was created first — creation order was the previous tie-breaker and silently misfiled the specific case.
 
+**Ignore rules (2026-12):** a rule with `transaction_type = 'ignore'` blocks every message containing its keyword (e.g. a family member's card, "Wio Personal card 1234"). It beats all other rules regardless of keyword length and applies to all wallets. It reuses `sms_rules` with an empty `category_uuid`, so every `matchRule()` caller must check `isIgnore` before creating anything.
+
 ---
 
 ## Bank Notification Dedup

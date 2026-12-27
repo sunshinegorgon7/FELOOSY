@@ -228,7 +228,8 @@ class SmsParserService {
   /// which was created first; ties keep list order. Normalises whitespace
   /// before matching so that multi-word keywords like "HAWA ELSHAM" are not
   /// broken by double spaces, non-breaking spaces, or other Unicode whitespace
-  /// variants in SMS bodies.
+  /// variants in SMS bodies. A matching ignore rule beats every other rule;
+  /// callers must check [SmsRule.isIgnore].
   static SmsRule? matchRule(String body, List<SmsRule> rules) {
     final lower = body.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
     SmsRule? best;
@@ -236,7 +237,9 @@ class SmsParserService {
     for (final rule in rules) {
       final keyword = rule.keyword.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
       if (keyword.isEmpty) continue;
-      if (keyword.length > bestLength && lower.contains(keyword)) {
+      if (!lower.contains(keyword)) continue;
+      if (rule.isIgnore) return rule;
+      if (keyword.length > bestLength) {
         best = rule;
         bestLength = keyword.length;
       }

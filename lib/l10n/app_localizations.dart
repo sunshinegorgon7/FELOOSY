@@ -1358,6 +1358,18 @@ abstract class AppLocalizations {
   /// **'Transaction Type'**
   String get smsRuleFormType;
 
+  /// No description provided for @smsRuleTypeIgnore.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignore'**
+  String get smsRuleTypeIgnore;
+
+  /// No description provided for @smsRuleFormIgnoreHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages containing this text never create a transaction, even if another rule matches.'**
+  String get smsRuleFormIgnoreHelper;
+
   /// No description provided for @smsRuleFormCategory.
   ///
   /// In en, this message translates to:

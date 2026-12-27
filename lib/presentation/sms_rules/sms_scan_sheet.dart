@@ -219,6 +219,7 @@ class _SmsScanSheetState extends ConsumerState<_SmsScanSheet> {
         // Mark as matched even if amount extraction fails — the message belongs
         // to an existing rule and shouldn't generate a suggestion.
         matchedIndices.add(i);
+        if (rule.isIgnore) continue;
 
         final money = SmsParserService.extractMoney(
           msg.body,

@@ -69,6 +69,10 @@ Future<List<Transaction>> processIncomingSms({
     await DevLog.log(logTag, 'no rule matched');
     return const [];
   }
+  if (matched.isIgnore) {
+    await DevLog.log(logTag, 'ignored by rule "${matched.keyword}"');
+    return const [];
+  }
 
   final money = SmsParserService.extractMoney(
     body,

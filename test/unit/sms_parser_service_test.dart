@@ -147,11 +147,11 @@ void main() {
   });
 
   group('matchRule', () {
-    SmsRule rule(int id, String keyword) => SmsRule(
+    SmsRule rule(int id, String keyword, [String type = 'expense']) => SmsRule(
           id: id,
           keyword: keyword,
           categoryUuid: 'c',
-          transactionType: 'expense',
+          transactionType: type,
           accountIds: const [1],
           createdAt: DateTime(2025),
         );
@@ -160,6 +160,12 @@ void main() {
       final rules = [rule(1, 'Uber'), rule(2, 'Uber Eats')];
       expect(SmsParserService.matchRule('Paid EGP 90 to UBER EATS', rules)?.id, 2);
       expect(SmsParserService.matchRule('Paid EGP 60 to UBER trip', rules)?.id, 1);
+    });
+
+    test('an ignore rule beats a longer keyword, only when it matches', () {
+      final rules = [rule(1, 'Carrefour Market'), rule(2, 'card 1234', 'ignore')];
+      expect(SmsParserService.matchRule('Carrefour Market, CARD  1234', rules)?.id, 2);
+      expect(SmsParserService.matchRule('Carrefour Market, card 5678', rules)?.id, 1);
     });
 
     test('ignores empty keywords', () {

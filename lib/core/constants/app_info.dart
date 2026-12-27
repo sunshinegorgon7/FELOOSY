@@ -1,6 +1,6 @@
-﻿const kAppVersionLabel = '1.5.0 (310)';
+﻿const kAppVersionLabel = '1.5.1 (311)';
 
-const kAppBuildNumber = 310;
+const kAppBuildNumber = 311;
 
 // Paste your GitHub Gist raw URL here after creating the config file.
 // Format: https://gist.githubusercontent.com/USERNAME/GIST_ID/raw/FILE.json

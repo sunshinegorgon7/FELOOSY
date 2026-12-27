@@ -78,13 +78,14 @@ void main() {
     DateTime? timestamp,
     bool fromNotification = false,
     String? dedupKey,
+    List<SmsRule>? rules,
   }) =>
       processIncomingSms(
         logTag: 'TEST',
         sender: sender,
         body: text ?? body,
         timestamp: timestamp ?? now,
-        rules: [rule],
+        rules: rules ?? [rule],
         accounts: [account],
         ledger: ledger,
         txRepo: txRepo,
@@ -102,6 +103,34 @@ void main() {
     expect(inserted.single.transactionDate, now);
     expect(inserted.single.source, 'sms_rule:7');
   });
+
+  for (final fromNotification in [false, true]) {
+    test('ignore rule blocks its card only (notification: $fromNotification)',
+        () async {
+      final rules = [
+        rule,
+        SmsRule(
+          id: 8,
+          keyword: 'Wio Personal card 1234',
+          categoryUuid: '',
+          transactionType: 'ignore',
+          accountIds: const [1],
+          createdAt: now,
+        ),
+      ];
+      Future<void> alert(String card) => run(
+            text: '$body with Wio Personal card $card',
+            rules: rules,
+            fromNotification: fromNotification,
+            dedupKey: fromNotification ? card : null,
+          );
+      await alert('1234');
+      expect(inserted, isEmpty);
+      expect(ledger.claimed, isEmpty);
+      await alert('5678');
+      expect(inserted, hasLength(1));
+    });
+  }
 
   test('skips when the user already entered it manually', () async {
     txRepo.hasManualMatch = true;

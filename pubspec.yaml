@@ -1,7 +1,7 @@
 name: feloosy
 description: Personal budget tracker — pocket money only.
 publish_to: 'none'
-version: 1.5.0+310
+version: 1.5.1+311
 
 environment:
   sdk: ^3.11.5

@@ -227,6 +227,8 @@
   "smsRuleFormLabelHint": "مثال: بنزين، قهوة، بقالة (اتركه فارغاً لاستخدام الكلمة المفتاحية)",
   "smsRuleFormLabelHelper": "يظهر كوصف للمعاملة. الافتراضي هو الكلمة المفتاحية.",
   "smsRuleFormType": "نوع المعاملة",
+  "smsRuleTypeIgnore": "تجاهل",
+  "smsRuleFormIgnoreHelper": "الرسائل التي تحتوي على هذا النص لا تُنشئ أي معاملة، حتى لو طابقت قاعدة أخرى.",
   "smsRuleFormCategory": "الفئة",
   "smsRuleFormSelectCategory": "اختر فئة",
   "smsRuleFormWallet": "المحفظة",

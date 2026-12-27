@@ -30,6 +30,7 @@ class _SmsRuleFormScreenState extends ConsumerState<SmsRuleFormScreen> {
   Set<int> _selectedAccountIds = {};
   bool _saving = false;
 
+  bool get _isIgnore => _type == 'ignore';
   bool get _isEditing => widget.rule?.id != null;
 
   @override
@@ -68,7 +69,7 @@ class _SmsRuleFormScreenState extends ConsumerState<SmsRuleFormScreen> {
       _showError(l10n.smsRuleFormEnterKeyword);
       return;
     }
-    if (_categoryUuid == null || _categoryUuid!.isEmpty) {
+    if (!_isIgnore && (_categoryUuid == null || _categoryUuid!.isEmpty)) {
       _showError(l10n.smsRuleFormSelectCategoryError);
       return;
     }
@@ -98,7 +99,7 @@ class _SmsRuleFormScreenState extends ConsumerState<SmsRuleFormScreen> {
           keyword: keyword,
           description: desc.isEmpty ? null : desc,
           clearDescription: desc.isEmpty,
-          categoryUuid: _categoryUuid,
+          categoryUuid: _isIgnore ? '' : _categoryUuid,
           transactionType: _type,
           accountIds: accountIds,
           amountRegex: regex.isEmpty ? null : regex,
@@ -109,7 +110,7 @@ class _SmsRuleFormScreenState extends ConsumerState<SmsRuleFormScreen> {
         final rule = SmsRule(
           keyword: keyword,
           description: desc.isEmpty ? null : desc,
-          categoryUuid: _categoryUuid!,
+          categoryUuid: _isIgnore ? '' : _categoryUuid!,
           transactionType: _type,
           accountIds: accountIds,
           amountRegex: regex.isEmpty ? null : regex,
@@ -269,19 +270,29 @@ class _SmsRuleFormScreenState extends ConsumerState<SmsRuleFormScreen> {
             ),
           ),
 
-          const SizedBox(height: 24),
-          _SectionLabel(context.l10n.smsRuleFormLabel),
-          const SizedBox(height: 6),
-          _DescriptionAutocomplete(
-            initialDescription: widget.rule?.description,
-            categories: categories,
-            repo: ref.read(transactionRepositoryProvider),
-            onControllerReady: (controller) {
-              _descFieldCtrl = controller;
-            },
-            onSuggestionSelected: (suggestion) {
-              setState(() => _categoryUuid = suggestion.categoryUuid);
-            },
+          // Keeps its state so typed text survives switching type.
+          Visibility(
+            visible: !_isIgnore,
+            maintainState: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 24),
+                _SectionLabel(context.l10n.smsRuleFormLabel),
+                const SizedBox(height: 6),
+                _DescriptionAutocomplete(
+                  initialDescription: widget.rule?.description,
+                  categories: categories,
+                  repo: ref.read(transactionRepositoryProvider),
+                  onControllerReady: (controller) {
+                    _descFieldCtrl = controller;
+                  },
+                  onSuggestionSelected: (suggestion) {
+                    setState(() => _categoryUuid = suggestion.categoryUuid);
+                  },
+                ),
+              ],
+            ),
           ),
 
           const SizedBox(height: 24),
@@ -291,6 +302,7 @@ class _SmsRuleFormScreenState extends ConsumerState<SmsRuleFormScreen> {
             selected: _type,
             expenseLabel: context.l10n.expense,
             incomeLabel: context.l10n.income,
+            ignoreLabel: context.l10n.smsRuleTypeIgnore,
             onChanged: (t) {
               setState(() {
                 _type = t;
@@ -302,115 +314,126 @@ class _SmsRuleFormScreenState extends ConsumerState<SmsRuleFormScreen> {
             },
           ),
 
-          const SizedBox(height: 24),
-          _SectionLabel(context.l10n.smsRuleFormCategory),
-          const SizedBox(height: 6),
-          InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => _pickCategory(categories),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-              decoration: BoxDecoration(
-                border: Border.all(color: cs.outline),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: selectedCat != null
-                  ? Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 14,
-                          backgroundColor: AppTheme.categoryBarColor(
-                            uuid: selectedCat.uuid,
-                            colorValue: selectedCat.colorValue,
-                            colorScheme: cs,
-                          ).withValues(alpha: 0.15),
-                          child: Icon(
-                            IconData(selectedCat.iconCodePoint,
-                                fontFamily: selectedCat.iconFontFamily),
-                            color: AppTheme.categoryBarColor(
-                              uuid: selectedCat.uuid,
-                              colorValue: selectedCat.colorValue,
-                              colorScheme: cs,
-                            ),
-                            size: 15,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(selectedCat.name, style: tt.bodyMedium),
-                        const Spacer(),
-                        Icon(Icons.expand_more, color: cs.onSurfaceVariant),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        Text(context.l10n.smsRuleFormSelectCategory,
-                            style: tt.bodyMedium
-                                ?.copyWith(color: cs.onSurfaceVariant)),
-                        const Spacer(),
-                        Icon(Icons.expand_more, color: cs.onSurfaceVariant),
-                      ],
-                    ),
-            ),
-          ),
-
-          if (showAccountPicker) ...[
-            const SizedBox(height: 24),
-            _SectionLabel(context.l10n.smsRuleFormWallets),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: accounts.map((a) {
-                final isSelected = _selectedAccountIds.contains(a.id);
-                return FilterChip(
-                  label: Text(a.name),
-                  selected: isSelected,
-                  onSelected: (selected) {
-                    setState(() {
-                      if (selected) {
-                        _selectedAccountIds.add(a.id!);
-                      } else {
-                        if (_selectedAccountIds.length > 1) {
-                          _selectedAccountIds.remove(a.id);
-                        }
-                      }
-                    });
-                  },
-                  showCheckmark: true,
-                  selectedColor: cs.primaryContainer,
-                  checkmarkColor: cs.onPrimaryContainer,
-                );
-              }).toList(),
-            ),
+          if (_isIgnore)
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.only(top: 8),
               child: Text(
-                context.l10n.smsRuleFormWalletsHelper,
+                context.l10n.smsRuleFormIgnoreHelper,
                 style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
               ),
             ),
-          ],
 
-          const SizedBox(height: 24),
-          ExpansionTile(
-            title: Text(context.l10n.smsRuleFormAdvanced, style: tt.bodyMedium),
-            subtitle: Text(context.l10n.smsRuleFormCustomRegex, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-            tilePadding: EdgeInsets.zero,
-            children: [
-              const SizedBox(height: 8),
-              TextField(
-                controller: _regexCtrl,
-                decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
-                  labelText: context.l10n.smsRuleFormRegexHint,
-                  hintText: r'r"(\d+(?:\.\d{1,2})?)"',
-                  helperText: context.l10n.smsRuleFormRegexHelper,
-                  helperMaxLines: 3,
+          if (!_isIgnore) ...[
+            const SizedBox(height: 24),
+            _SectionLabel(context.l10n.smsRuleFormCategory),
+            const SizedBox(height: 6),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _pickCategory(categories),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                decoration: BoxDecoration(
+                  border: Border.all(color: cs.outline),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: selectedCat != null
+                    ? Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 14,
+                            backgroundColor: AppTheme.categoryBarColor(
+                              uuid: selectedCat.uuid,
+                              colorValue: selectedCat.colorValue,
+                              colorScheme: cs,
+                            ).withValues(alpha: 0.15),
+                            child: Icon(
+                              IconData(selectedCat.iconCodePoint,
+                                  fontFamily: selectedCat.iconFontFamily),
+                              color: AppTheme.categoryBarColor(
+                                uuid: selectedCat.uuid,
+                                colorValue: selectedCat.colorValue,
+                                colorScheme: cs,
+                              ),
+                              size: 15,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(selectedCat.name, style: tt.bodyMedium),
+                          const Spacer(),
+                          Icon(Icons.expand_more, color: cs.onSurfaceVariant),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Text(context.l10n.smsRuleFormSelectCategory,
+                              style: tt.bodyMedium
+                                  ?.copyWith(color: cs.onSurfaceVariant)),
+                          const Spacer(),
+                          Icon(Icons.expand_more, color: cs.onSurfaceVariant),
+                        ],
+                      ),
+              ),
+            ),
+
+            if (showAccountPicker) ...[
+              const SizedBox(height: 24),
+              _SectionLabel(context.l10n.smsRuleFormWallets),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: accounts.map((a) {
+                  final isSelected = _selectedAccountIds.contains(a.id);
+                  return FilterChip(
+                    label: Text(a.name),
+                    selected: isSelected,
+                    onSelected: (selected) {
+                      setState(() {
+                        if (selected) {
+                          _selectedAccountIds.add(a.id!);
+                        } else {
+                          if (_selectedAccountIds.length > 1) {
+                            _selectedAccountIds.remove(a.id);
+                          }
+                        }
+                      });
+                    },
+                    showCheckmark: true,
+                    selectedColor: cs.primaryContainer,
+                    checkmarkColor: cs.onPrimaryContainer,
+                  );
+                }).toList(),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  context.l10n.smsRuleFormWalletsHelper,
+                  style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
-              const SizedBox(height: 8),
             ],
-          ),
+
+            const SizedBox(height: 24),
+            ExpansionTile(
+              title: Text(context.l10n.smsRuleFormAdvanced, style: tt.bodyMedium),
+              subtitle: Text(context.l10n.smsRuleFormCustomRegex, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+              tilePadding: EdgeInsets.zero,
+              children: [
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _regexCtrl,
+                  decoration: InputDecoration(
+                    border: const OutlineInputBorder(),
+                    labelText: context.l10n.smsRuleFormRegexHint,
+                    hintText: r'r"(\d+(?:\.\d{1,2})?)"',
+                    helperText: context.l10n.smsRuleFormRegexHelper,
+                    helperMaxLines: 3,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ],
 
           const Gap(32),
           FilledButton(
@@ -460,8 +483,9 @@ class _TypeToggle extends StatelessWidget {
   final String selected;
   final String expenseLabel;
   final String incomeLabel;
+  final String ignoreLabel;
   final ValueChanged<String> onChanged;
-  const _TypeToggle({required this.selected, required this.expenseLabel, required this.incomeLabel, required this.onChanged});
+  const _TypeToggle({required this.selected, required this.expenseLabel, required this.incomeLabel, required this.ignoreLabel, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -483,6 +507,11 @@ class _TypeToggle extends StatelessWidget {
             label: incomeLabel,
             active: selected == 'income',
             onTap: () => onChanged('income'),
+          ),
+          _Segment(
+            label: ignoreLabel,
+            active: selected == 'ignore',
+            onTap: () => onChanged('ignore'),
           ),
         ],
       ),
