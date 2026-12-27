@@ -721,6 +721,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get smsRuleFormType => 'Transaction Type';
 
   @override
+  String get smsRuleTypeIgnore => 'Ignore';
+
+  @override
+  String get smsRuleFormIgnoreHelper =>
+      'Messages containing this text never create a transaction, even if another rule matches.';
+
+  @override
   String get smsRuleFormCategory => 'Category';
 
   @override

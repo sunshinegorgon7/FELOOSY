@@ -54,6 +54,12 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.feloosy/sms_inbox")
             .setMethodCallHandler { call, result ->
+                if (call.method == "processed") {
+                    call.arguments<Map<String, String>>()
+                        ?.let { SmsSink.markProcessed(it, applicationContext) }
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
                 if (call.method != "scan") { result.notImplemented(); return@setMethodCallHandler }
                 val from = call.argument<Long>("from") ?: 0L
                 val to   = call.argument<Long>("to")   ?: System.currentTimeMillis()

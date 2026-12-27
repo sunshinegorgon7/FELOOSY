@@ -67,7 +67,9 @@ Future<void> _processSms({
 }) async {
   final db = DatabaseHelper.instance;
   final txRepo = TransactionRepository(db);
+  final budgetRepo = BudgetRepository(db);
   final accounts = await AccountRepository(db).getAll();
+  final settings = await SettingsRepository(db).get();
 
   final created = await processIncomingSms(
     logTag: 'BG',
@@ -78,8 +80,15 @@ Future<void> _processSms({
     accounts: accounts,
     ledger: SmsLedgerRepository(db),
     txRepo: txRepo,
-    insert: txRepo.insert,
-    smsOptIn: (await SettingsRepository(db).get()).smsOptIn,
+    insert: (tx) async {
+      await budgetRepo.ensureForDate(
+        accounts.firstWhere((a) => a.id == tx.accountId),
+        tx.transactionDate,
+        globalMonthStartDay: settings.monthStartDay,
+      );
+      await txRepo.insert(tx);
+    },
+    smsOptIn: settings.smsOptIn,
     fromNotification: fromNotification,
     dedupKey: dedupKey,
   );
@@ -91,7 +100,7 @@ Future<void> _processSms({
       accounts: accounts,
       settingsRepo: SettingsRepository(db),
       txRepo: txRepo,
-      budgetRepo: BudgetRepository(db),
+      budgetRepo: budgetRepo,
       categoryRepo: CategoryRepository(db),
     );
     await DevLog.log('BG', 'widget synced');

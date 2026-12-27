@@ -6,9 +6,11 @@ import '../../app/app_theme.dart';
 import '../../core/widgets/discreet_amount.dart';
 import '../../core/constants/currencies.dart';
 import '../../core/extensions/localizations_extension.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../data/models/account.dart';
 import '../../providers/accounts_provider.dart';
 import '../../providers/access_tier_provider.dart';
+import '../../providers/budget_provider.dart';
 import '../../providers/budget_summary_provider.dart';
 import '../../providers/transactions_provider.dart';
 
@@ -83,7 +85,10 @@ class ManageAccountsScreen extends ConsumerWidget {
   }) async {
     final nameCtrl = TextEditingController(text: account?.name ?? '');
     final budgetCtrl = TextEditingController(
-      text: account?.defaultMonthlyBudget?.toStringAsFixed(2) ?? '',
+      text: account?.defaultMonthlyBudget == null
+          ? ''
+          : CurrencyFormatter.formatForEdit(account!.defaultMonthlyBudget!,
+              currencyCode: account.currencyCode),
     );
     var selectedCurrency = kCurrencies
             .where((c) => c.code == account?.currencyCode)
@@ -256,6 +261,7 @@ class ManageAccountsScreen extends ConsumerWidget {
                           carryOverEnabled: carryOverEnabled,
                         ),
                       );
+                  ref.invalidate(currentBudgetProvider);
                   if (wasCarryOver && !carryOverEnabled) {
                     ref.invalidate(transactionsProvider);
                   }
@@ -301,7 +307,8 @@ class _WalletRow extends StatelessWidget {
 
     final l10n = context.l10n;
     final budgetAmountText = account.defaultMonthlyBudget != null
-        ? _fmtAmount(account.defaultMonthlyBudget!)
+        ? CurrencyFormatter.formatNumber(account.defaultMonthlyBudget!,
+            currencyCode: account.currencyCode)
         : null;
 
     return InkWell(
@@ -407,14 +414,4 @@ class _WalletRow extends StatelessWidget {
       ),
     );
   }
-}
-
-String _fmtAmount(double v) {
-  final s = v.toStringAsFixed(2);
-  final parts = s.split('.');
-  final whole = parts[0].replaceAllMapped(
-    RegExp(r'(\d)(?=(\d{3})+$)'),
-    (m) => '${m[1]},',
-  );
-  return '$whole.${parts[1]}';
 }

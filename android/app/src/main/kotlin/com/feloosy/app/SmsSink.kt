@@ -16,43 +16,31 @@ object SmsSink {
         this.sink = sink
         if (sink == null) return
 
-        // Drain the persisted queue (messages that arrived while no Flutter
-        // engine was listening). Clearing after draining guarantees each queued
-        // message is delivered to Dart exactly once per app launch.
-        val stored = loadPersisted(context)
-        if (stored.isNotEmpty()) {
-            stored.forEach { sink.success(it) }
-            clearPersisted(context)
-        }
+        // Replay messages Dart hasn't confirmed yet. They stay queued until
+        // markProcessed(); the Dart claim ledger rejects any repeat delivery.
+        loadPersisted(context).forEach { sink.success(it) }
     }
 
     fun push(data: Map<String, String>, context: Context) {
-        val s = sink
-        if (s != null) {
-            s.success(data)
-        } else {
-            // No live listener — persist so the message survives process death
-            // and is replayed on next open. The persisted store is the single
-            // source of truth; there is no separate in-memory copy, so a message
-            // can never be delivered twice from one push.
-            appendPersisted(data, context)
-        }
+        // Persist first, so the message survives a failed save or process death.
+        appendPersisted(data, context)
+        sink?.success(data)
     }
 
     fun markProcessed(data: Map<String, String>, context: Context) {
-        removeFromPersisted(data, context)
+        // An empty map would match, and drop, every queued message.
+        if (data.isNotEmpty()) removeFromPersisted(data, context)
     }
 
     private fun removeFromPersisted(data: Map<String, String>, context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString(PREFS_KEY, null) ?: return
         val array = JSONArray(raw)
-        val body = data["body"] ?: ""
-        val sender = data["sender"] ?: ""
         val filtered = JSONArray()
         for (i in 0 until array.length()) {
             val obj = array.getJSONObject(i)
-            if (obj.optString("body") == body && obj.optString("sender") == sender) continue
+            // All fields, so a second SMS with the same text is kept.
+            if (data.all { (k, v) -> obj.optString(k) == v }) continue
             filtered.put(obj)
         }
         if (filtered.length() == 0) {
@@ -84,11 +72,5 @@ object SmsSink {
             result.add(map)
         }
         return result
-    }
-
-    private fun clearPersisted(context: Context) {
-        context.applicationContext
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().remove(PREFS_KEY).apply()
     }
 }

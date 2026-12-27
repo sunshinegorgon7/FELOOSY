@@ -219,12 +219,14 @@ class _SmsScanSheetState extends ConsumerState<_SmsScanSheet> {
         // Mark as matched even if amount extraction fails — the message belongs
         // to an existing rule and shouldn't generate a suggestion.
         matchedIndices.add(i);
+        if (rule.isIgnore) continue;
 
-        final amount = SmsParserService.extractAmount(
+        final money = SmsParserService.extractMoney(
           msg.body,
           customRegex: rule.amountRegex,
         );
-        if (amount == null || amount <= 0) continue;
+        final amount = money?.amount;
+        if (money == null || amount == null || amount <= 0) continue;
 
         final cat = cats.where((c) => c.uuid == rule.categoryUuid).firstOrNull;
 
@@ -245,6 +247,13 @@ class _SmsScanSheetState extends ConsumerState<_SmsScanSheet> {
         }
 
         for (final resolvedAccountId in resolvedAccountIds) {
+          final wallet =
+              accounts.where((a) => a.id == resolvedAccountId).firstOrNull;
+          if (wallet != null &&
+              SmsParserService.isForeign(
+                  money.currencies, wallet.currencyCode)) {
+            continue;
+          }
           final tx = Transaction(
             uuid: _uuid.v4(),
             accountId: resolvedAccountId,

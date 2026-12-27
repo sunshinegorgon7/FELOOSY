@@ -24,6 +24,7 @@ import '../../providers/budget_period_provider.dart';
 import '../../providers/budget_summary_provider.dart';
 import '../../providers/categories_provider.dart';
 import '../../providers/google_auth_provider.dart';
+import '../../providers/recurring_rules_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/transactions_provider.dart';
 import '../settings/settings_screen.dart';

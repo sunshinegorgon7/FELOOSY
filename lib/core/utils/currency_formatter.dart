@@ -23,6 +23,13 @@ class CurrencyFormatter {
     return 2;
   }
 
+  /// [amount] as plain text for an edit field: the currency's decimals, or more
+  /// when rounding to them would change the stored value on save.
+  static String formatForEdit(double amount, {String? currencyCode}) {
+    final text = amount.toStringAsFixed(decimalsFor(currencyCode));
+    return double.parse(text) == amount ? text : amount.toString();
+  }
+
   /// The absolute value of [amount] with grouping and the currency's decimals,
   /// no symbol.
   static String formatNumber(double amount, {String? currencyCode}) =>

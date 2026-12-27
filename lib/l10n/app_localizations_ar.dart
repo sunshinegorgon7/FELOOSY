@@ -723,6 +723,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get smsRuleFormType => 'نوع المعاملة';
 
   @override
+  String get smsRuleTypeIgnore => 'تجاهل';
+
+  @override
+  String get smsRuleFormIgnoreHelper =>
+      'الرسائل التي تحتوي على هذا النص لا تُنشئ أي معاملة، حتى لو طابقت قاعدة أخرى.';
+
+  @override
   String get smsRuleFormCategory => 'الفئة';
 
   @override

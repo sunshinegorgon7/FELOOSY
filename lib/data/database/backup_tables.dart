@@ -1,4 +1,5 @@
 import 'package:sqflite/sqflite.dart';
+import 'database_helper.dart';
 
 /// Single source of truth for what a backup contains — used by both the Google
 /// Drive backup and the local export, so a new table only has to be added here.
@@ -59,8 +60,18 @@ Future<void> restoreBackupTables(
           conflictAlgorithm: ConflictAlgorithm.replace);
     }
   }
+  // Backups made by older versions lack data that later upgrades added.
+  await DatabaseHelper.insertMissingBuiltInCategories(txn);
+  await DatabaseHelper.backfillCarryOverStart(txn);
   await repairOrphanedAccountRefs(txn);
 }
+
+/// When this data set began: built-in categories are created with the database
+/// and come back with their original dates on restore.
+Future<int> databaseCreatedAt(DatabaseExecutor db) async =>
+    Sqflite.firstIntValue(
+        await db.rawQuery('SELECT MIN(created_at) FROM categories')) ??
+    0;
 
 /// Makes sure every account id referenced by data rows exists.
 ///

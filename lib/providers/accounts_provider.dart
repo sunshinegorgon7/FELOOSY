@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/constants/currencies.dart';
+import '../core/utils/month_calculator.dart';
 import '../data/models/account.dart';
 import 'database_provider.dart';
+import 'settings_provider.dart';
 
 class AccountsNotifier extends AsyncNotifier<List<Account>> {
   @override
@@ -50,6 +52,17 @@ class AccountsNotifier extends AsyncNotifier<List<Account>> {
       }
     }
     await ref.read(accountRepositoryProvider).save(account);
+    // Apply a newly set default to the current period too. Past periods keep
+    // their 0 so carry-over history doesn't change.
+    final defaultBudget = account.defaultMonthlyBudget ?? 0;
+    if (account.id != null && defaultBudget > 0) {
+      final settings = await ref.read(settingsProvider.future);
+      final period = MonthCalculator.periodContaining(
+          DateTime.now(), account.monthStartDay ?? settings.monthStartDay);
+      await ref.read(budgetRepositoryProvider).fillZero(
+          period.budgetYear, period.budgetMonth,
+          accountId: account.id!, amount: defaultBudget);
+    }
     ref.invalidateSelf();
   }
 

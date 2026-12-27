@@ -1,9 +1,13 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart' show DateUtils;
 import 'package:uuid/uuid.dart';
+import '../data/models/account.dart';
 import '../data/models/recurring_rule.dart';
 import '../data/models/transaction.dart';
+import '../data/repositories/account_repository.dart';
+import '../data/repositories/budget_repository.dart';
 import '../data/repositories/recurring_rule_repository.dart';
+import '../data/repositories/settings_repository.dart';
 import '../data/repositories/transaction_repository.dart';
 
 class RecurringTransactionService {
@@ -17,19 +21,30 @@ class RecurringTransactionService {
   static Future<void> generatePending({
     required TransactionRepository txRepo,
     required RecurringRuleRepository ruleRepo,
+    required AccountRepository accountRepo,
+    required BudgetRepository budgetRepo,
+    required SettingsRepository settingsRepo,
   }) {
-    return _inFlight ??= _generateAll(txRepo, ruleRepo)
+    return _inFlight ??= _generateAll(
+            txRepo, ruleRepo, accountRepo, budgetRepo, settingsRepo)
         .whenComplete(() => _inFlight = null);
   }
 
   static Future<void> _generateAll(
     TransactionRepository txRepo,
     RecurringRuleRepository ruleRepo,
+    AccountRepository accountRepo,
+    BudgetRepository budgetRepo,
+    SettingsRepository settingsRepo,
   ) async {
     final today = DateUtils.dateOnly(DateTime.now());
     final rules = await ruleRepo.getActive();
+    if (rules.isEmpty) return;
+    final accounts = {for (final a in await accountRepo.getAll()) a.id: a};
+    final monthStartDay = (await settingsRepo.get()).monthStartDay;
     for (final rule in rules) {
-      await _generateForRule(rule, today, txRepo, ruleRepo);
+      await _generateForRule(rule, today, txRepo, ruleRepo, budgetRepo,
+          accounts[rule.accountId], monthStartDay);
     }
   }
 
@@ -51,6 +66,9 @@ class RecurringTransactionService {
     DateTime today,
     TransactionRepository txRepo,
     RecurringRuleRepository ruleRepo,
+    BudgetRepository budgetRepo,
+    Account? account,
+    int globalMonthStartDay,
   ) async {
     // Seed cursor just before startDate when no occurrences have been generated,
     // so the first call to nextOccurrenceAfter produces startDate itself.
@@ -66,6 +84,10 @@ class RecurringTransactionService {
       if (next.isAfter(today)) break;
 
       final now = DateTime.now();
+      if (account != null) {
+        await budgetRepo.ensureForDate(account, next,
+            globalMonthStartDay: globalMonthStartDay);
+      }
       await txRepo.insertIfAbsent(
         Transaction(
           uuid: occurrenceUuid(rule.uuid, next),

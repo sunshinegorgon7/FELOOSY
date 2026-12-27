@@ -1,5 +1,59 @@
 part of 'home_screen.dart';
 
+enum _DeleteScope { thisOnly, thisAndFuture }
+
+/// Confirms, then deletes [tx]. For a recurring transaction the user can also
+/// stop the rule ("this and future").
+Future<void> _deleteTransaction(
+    BuildContext context, WidgetRef ref, Transaction tx) async {
+  final l10n = context.l10n;
+  // Read up front: the overlay may be closed while the writes are running.
+  final transactions = ref.read(transactionsProvider.notifier);
+  final rules = ref.read(recurringRulesProvider.notifier);
+  final scope = await showDialog<_DeleteScope>(
+    context: context,
+    builder: (ctx) {
+      final errorStyle = FilledButton.styleFrom(
+          backgroundColor: Theme.of(ctx).colorScheme.error);
+      return AlertDialog(
+        title: Text(tx.isRecurring
+            ? l10n.transactionDeleteRecurringTitle
+            : l10n.homeDeleteTitle),
+        content: Text(tx.isRecurring
+            ? l10n.transactionDeleteRecurringQuestion
+            : l10n.transactionDeleteMessage(tx.description)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l10n.cancel),
+          ),
+          if (tx.isRecurring) ...[
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, _DeleteScope.thisOnly),
+              child: Text(l10n.transactionDeleteOnlyThis),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, _DeleteScope.thisAndFuture),
+              style: errorStyle,
+              child: Text(l10n.transactionDeleteThisAndFuture),
+            ),
+          ] else
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, _DeleteScope.thisOnly),
+              style: errorStyle,
+              child: Text(l10n.delete),
+            ),
+        ],
+      );
+    },
+  );
+  if (scope == null) return;
+  if (scope == _DeleteScope.thisAndFuture) {
+    await rules.stopFrom(tx.recurringRuleUuid!, tx.transactionDate);
+  }
+  await transactions.remove(tx.uuid);
+}
+
 // ---------------------------------------------------------------------------
 // Category timeline — bottom sheet showing one category's transactions by day
 // ---------------------------------------------------------------------------
@@ -21,31 +75,6 @@ class _CategoryTimeline extends ConsumerStatefulWidget {
 }
 
 class _CategoryTimelineState extends ConsumerState<_CategoryTimeline> {
-  Future<void> _delete(Transaction tx) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(context.l10n.homeDeleteTitle),
-        content: Text('"${tx.description}" will be permanently removed.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(ctx).colorScheme.error),
-            child: Text(context.l10n.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) {
-      await ref.read(transactionsProvider.notifier).remove(tx.uuid);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -172,7 +201,7 @@ class _CategoryTimelineState extends ConsumerState<_CategoryTimeline> {
                             extentRatio: 0.25,
                             children: [
                               SlidableAction(
-                                onPressed: (_) => _delete(tx),
+                                onPressed: (_) => _deleteTransaction(context, ref, tx),
                                 backgroundColor:
                                     Theme.of(ctx).colorScheme.error,
                                 foregroundColor:
@@ -234,30 +263,6 @@ class _DayOverlayState extends ConsumerState<_DayOverlay> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
-  }
-
-  Future<void> _delete(Transaction tx) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(context.l10n.homeDeleteTitle),
-        content: Text('"${tx.description}" will be permanently removed.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
-            child: Text(context.l10n.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) {
-      await ref.read(transactionsProvider.notifier).remove(tx.uuid);
-    }
   }
 
   @override
@@ -380,7 +385,7 @@ class _DayOverlayState extends ConsumerState<_DayOverlay> {
                         extentRatio: 0.25,
                         children: [
                           SlidableAction(
-                            onPressed: (_) => _delete(tx),
+                            onPressed: (_) => _deleteTransaction(context, ref, tx),
                             backgroundColor: Theme.of(context).colorScheme.error,
                             foregroundColor: Theme.of(context).colorScheme.onError,
                             icon: Icons.delete_outline,

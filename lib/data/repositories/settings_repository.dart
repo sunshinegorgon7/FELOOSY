@@ -1,4 +1,3 @@
-import 'package:sqflite/sqflite.dart';
 import '../database/database_helper.dart';
 import '../models/app_settings.dart';
 
@@ -17,12 +16,14 @@ class SettingsRepository {
     return AppSettings.fromMap(rows.first);
   }
 
+  /// Saves user-editable fields. `last_backup_at` is written only by the backup
+  /// service, so a stale in-memory copy can't overwrite it.
   Future<void> save(AppSettings settings) async {
     final db = await _db.database;
-    await db.insert(
+    await db.update(
       'app_settings',
-      settings.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
+      settings.toMap()..remove('last_backup_at'),
+      where: 'id = 1',
     );
   }
 }

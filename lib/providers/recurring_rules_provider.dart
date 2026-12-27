@@ -26,6 +26,16 @@ class RecurringRulesNotifier extends AsyncNotifier<List<RecurringRule>> {
     ref.invalidateSelf();
   }
 
+  /// Stops the rule and deletes its transactions dated [from] or later.
+  Future<void> stopFrom(String uuid, DateTime from) async {
+    final repo = ref.read(recurringRuleRepositoryProvider);
+    final rule = await repo.getByUuid(uuid);
+    // Stop first: a failure in between must not leave the rule running.
+    if (rule != null) await repo.update(rule.copyWith(isActive: false));
+    await repo.deleteFromOccurrences(uuid, from);
+    ref.invalidateSelf();
+  }
+
   Future<void> toggleActive(RecurringRule rule) async {
     await ref
         .read(recurringRuleRepositoryProvider)

@@ -21,6 +21,9 @@ class SmsRule {
     required this.createdAt,
   });
 
+  /// Blocks matching messages instead of creating a transaction.
+  bool get isIgnore => transactionType == 'ignore';
+
   String get transactionDescription => description?.isNotEmpty == true ? description! : keyword;
 
   SmsRule copyWith({

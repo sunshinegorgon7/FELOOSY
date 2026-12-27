@@ -121,6 +121,8 @@ Blast-radius playbook for shipping a new feature. Run this top-to-bottom before 
 | — | Monthly recurring rules must anchor to `start_date`'s day-of-month, not roll 30 days from last run. 30-day rolling causes visible drift within a few months. |
 | 2026-09 | Never step days with `add(Duration(days: n))` — it adds 24h, which lands on the same calendar day across a DST fall-back (25h day). Use `DateTime(y, m, d + n)`. This caused an infinite duplicate-insert loop in daily recurring rules. |
 | 2026-09 | Anything that auto-inserts (recurring, SMS) must be idempotent: deterministic ids + `INSERT OR IGNORE`, and coalesce concurrent runs. App start and resume both fire. |
+| 2026-12 | Every path that inserts a transaction must call `BudgetRepository.ensureForDate` first. SMS (background) and recurring didn't, so changing a wallet's default rewrote old months. |
+| 2026-12 | In Dart regexes `\b` only knows Latin letters. Arabic words inside `\b(...)\b` never match. |
 | 2026-09 | Three new tables (recurring_rules, sms_rules, sms_rule_accounts) shipped without backup coverage. Backup tables now live in one list, `kBackupTables`. |
 | 2026-09 | When editing an entity, carry every column the form doesn't own (e.g. `source`) — rebuilding the model from scratch silently reset SMS/recurring transactions to `manual`. |
 | 2026-09 | Amounts belonging to a wallet must be formatted with the wallet's currency (`CurrencyFormatter.formatForAccount`), not `app_settings`. |

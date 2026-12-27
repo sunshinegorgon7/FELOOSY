@@ -48,8 +48,12 @@ class _FeloosyAppState extends ConsumerState<FeloosyApp>
       await RecurringTransactionService.generatePending(
         txRepo: ref.read(transactionRepositoryProvider),
         ruleRepo: ref.read(recurringRuleRepositoryProvider),
+        accountRepo: ref.read(accountRepositoryProvider),
+        budgetRepo: ref.read(budgetRepositoryProvider),
+        settingsRepo: ref.read(settingsRepositoryProvider),
       );
       ref.invalidate(transactionsProvider);
+      ref.invalidate(currentBudgetProvider);
     } catch (e) {
       debugPrint('RecurringTransactionService error: $e');
     }
@@ -89,7 +93,12 @@ class _FeloosyAppState extends ConsumerState<FeloosyApp>
     }
     if (state == AppLifecycleState.paused &&
         ref.read(accessTierProvider).canBackup &&
-        ref.read(googleAccountProvider) != null) {
+        // The account is null after most cold starts (session restore is
+        // throttled), so the saved flag counts too. A silent backup stops by
+        // itself when Drive access is missing.
+        (ref.read(googleAccountProvider) != null ||
+            (ref.read(settingsProvider).value?.googleBackupEnabled ??
+                false))) {
       ref.read(googleDriveBackupProvider).backup(silent: true).ignore();
     }
   }

@@ -102,12 +102,56 @@ void main() {
     });
   });
 
+  group('extractMoney', () {
+    test('takes the purchase, not the balance', () {
+      expect(
+        SmsParserService.extractAmount(
+            'Purchase of 150.00 EGP at Carrefour. Available balance EGP 3,000.00'),
+        150.0,
+      );
+    });
+
+    test('a number before "AED 50" is not the amount', () {
+      expect(SmsParserService.extractAmount('Card 1234 AED 50.00 at Uber'), 50.0);
+      expect(SmsParserService.extractAmount('Card 1234 Rs. 500 at Uber'), 500.0);
+    });
+
+    test('knows which wallets an amount can belong to', () {
+      bool foreign(String body, String wallet) => SmsParserService.isForeign(
+          SmsParserService.extractMoney(body)!.currencies, wallet);
+      expect(foreign('USD 50.00 at Amazon', 'AED'), isTrue);
+      expect(foreign('USD 50.00 at Amazon', 'USD'), isFalse);
+      expect(foreign('Dhs 50 at Carrefour', 'AED'), isFalse);
+      expect(foreign('Rs.500 debited', 'PKR'), isFalse);
+      expect(foreign('75.25 ج.م', 'EGP'), isFalse);
+      expect(foreign('75.25 ريال', 'QAR'), isFalse);
+      expect(foreign('75.25 ريال', 'AED'), isTrue);
+      expect(foreign('Paid 50.00 at X', 'AED'), isFalse); // unknown
+    });
+  });
+
+  group('Arabic suggestions', () {
+    test('recognises purchases, not codes, transfers or salary', () {
+      bool looks(String s) => SmsParserService.looksLikeTransaction(s);
+      expect(looks('تم خصم مبلغ 150.00 جنيه من بطاقتك عند كارفور'), isTrue);
+      expect(looks('تمت عملية شراء بمبلغ 150.00 جنيه'), isTrue);
+      expect(looks('رمز التحقق 1234 لعملية شراء بمبلغ 150.00 جنيه'), isFalse);
+      expect(looks('تم تحويل مبلغ 150.00 جنيه'), isFalse);
+      expect(looks('تم ايداع راتب بمبلغ 5000 جنيه'), isFalse);
+    });
+
+    test('reads the shop name', () {
+      expect(SmsParserService.extractVendor('تم خصم 150 جنيه عند كارفور مصر بتاريخ 12/05'), 'كارفور مصر');
+      expect(SmsParserService.extractVendor('شراء بمبلغ 75 درهم لدى CAREEM QUIK، الرصيد 900'), 'CAREEM QUIK');
+    });
+  });
+
   group('matchRule', () {
-    SmsRule rule(int id, String keyword) => SmsRule(
+    SmsRule rule(int id, String keyword, [String type = 'expense']) => SmsRule(
           id: id,
           keyword: keyword,
           categoryUuid: 'c',
-          transactionType: 'expense',
+          transactionType: type,
           accountIds: const [1],
           createdAt: DateTime(2025),
         );
@@ -116,6 +160,12 @@ void main() {
       final rules = [rule(1, 'Uber'), rule(2, 'Uber Eats')];
       expect(SmsParserService.matchRule('Paid EGP 90 to UBER EATS', rules)?.id, 2);
       expect(SmsParserService.matchRule('Paid EGP 60 to UBER trip', rules)?.id, 1);
+    });
+
+    test('an ignore rule beats a longer keyword, only when it matches', () {
+      final rules = [rule(1, 'Carrefour Market'), rule(2, 'card 1234', 'ignore')];
+      expect(SmsParserService.matchRule('Carrefour Market, CARD  1234', rules)?.id, 2);
+      expect(SmsParserService.matchRule('Carrefour Market, card 5678', rules)?.id, 1);
     });
 
     test('ignores empty keywords', () {

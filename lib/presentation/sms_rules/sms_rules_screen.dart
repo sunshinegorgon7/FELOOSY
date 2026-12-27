@@ -371,11 +371,15 @@ class _RuleTile extends StatelessWidget {
         : cs.onSurfaceVariant;
     final iconData = category != null
         ? IconData(category!.iconCodePoint, fontFamily: category!.iconFontFamily)
-        : Icons.receipt_outlined;
-    final typeLabel = rule.transactionType == 'income' ? 'Income' : 'Expense';
-    final typeColor = rule.transactionType == 'income'
-        ? AppTheme.incomeText(cs)
-        : AppTheme.expenseText(cs);
+        : rule.isIgnore ? Icons.block_outlined : Icons.receipt_outlined;
+    final typeLabel = rule.isIgnore
+        ? context.l10n.smsRuleTypeIgnore
+        : rule.transactionType == 'income' ? 'Income' : 'Expense';
+    final typeColor = rule.isIgnore
+        ? cs.onSurfaceVariant
+        : rule.transactionType == 'income'
+            ? AppTheme.incomeText(cs)
+            : AppTheme.expenseText(cs);
 
     return Slidable(
       key: ValueKey(rule.id),
@@ -409,7 +413,7 @@ class _RuleTile extends StatelessWidget {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (rule.description != null && rule.description!.isNotEmpty)
+            if (!rule.isIgnore && rule.description != null && rule.description!.isNotEmpty)
               Text(
                 rule.description!,
                 style: TextStyle(
@@ -420,16 +424,18 @@ class _RuleTile extends StatelessWidget {
               ),
             Row(
               children: [
-                Flexible(
-                  child: Text(
-                    category?.name ?? 'Unknown category',
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                    overflow: TextOverflow.ellipsis,
+                if (!rule.isIgnore) ...[
+                  Flexible(
+                    child: Text(
+                      category?.name ?? 'Unknown category',
+                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Text('·', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                const SizedBox(width: 6),
+                  const SizedBox(width: 6),
+                  Text('·', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                  const SizedBox(width: 6),
+                ],
                 Text(
                   typeLabel,
                   style: TextStyle(
@@ -440,7 +446,7 @@ class _RuleTile extends StatelessWidget {
                 ),
               ],
             ),
-            if (walletNames.isNotEmpty)
+            if (!rule.isIgnore && walletNames.isNotEmpty)
               Text(
                 walletNames,
                 style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),

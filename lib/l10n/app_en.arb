@@ -387,6 +387,8 @@
   "smsRuleFormLabelHint": "e.g. Gas, Coffee, Groceries (leave blank to use keyword)",
   "smsRuleFormLabelHelper": "Shown as the transaction description. Defaults to the keyword.",
   "smsRuleFormType": "Transaction Type",
+  "smsRuleTypeIgnore": "Ignore",
+  "smsRuleFormIgnoreHelper": "Messages containing this text never create a transaction, even if another rule matches.",
   "smsRuleFormCategory": "Category",
   "smsRuleFormSelectCategory": "Select a category",
   "smsRuleFormWallet": "Wallet",

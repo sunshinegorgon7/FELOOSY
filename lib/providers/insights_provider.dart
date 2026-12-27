@@ -30,8 +30,9 @@ final insightsProvider = FutureProvider<List<Insight>>((ref) async {
   final budget = summary.budgetAmount > 0 ? summary.budgetAmount : null;
 
   return InsightsService.compute(
-    currentTxns: currentTxns,
-    previousTxns: prevTxns,
+    // Carry-over is a system adjustment, not spending.
+    currentTxns: currentTxns.where((t) => !t.isCarryOver).toList(),
+    previousTxns: prevTxns.where((t) => !t.isCarryOver).toList(),
     categories: categories,
     budget: budget,
     periodStart: period.start,

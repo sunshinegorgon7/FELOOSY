@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../app/app_theme.dart';
 import '../../core/extensions/localizations_extension.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/month_calculator.dart';
 import '../../core/widgets/category_icon.dart';
 import '../../data/models/category.dart';
@@ -15,6 +16,7 @@ import '../../data/repositories/transaction_repository.dart';
 import '../../providers/categories_provider.dart';
 import '../../providers/accounts_provider.dart';
 import '../../providers/budget_period_provider.dart';
+import '../../providers/budget_provider.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/recurring_rules_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -97,7 +99,15 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         return;
       }
       _type = initial.type;
-      _amountController.text = initial.amount.toStringAsFixed(2);
+      _amountController.text = CurrencyFormatter.formatForEdit(
+        initial.amount,
+        currencyCode: ref
+            .read(accountsProvider)
+            .value
+            ?.where((a) => a.id == initial.accountId)
+            .firstOrNull
+            ?.currencyCode,
+      );
       _date = initial.transactionDate;
       _selectedCategoryUuid = initial.categoryUuid;
       if (initial.isRecurring) {
@@ -265,10 +275,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             updatedAt: now,
           );
           await ref.read(recurringRuleRepositoryProvider).insert(rule);
-          await RecurringTransactionService.generatePending(
-            txRepo: ref.read(transactionRepositoryProvider),
-            ruleRepo: ref.read(recurringRuleRepositoryProvider),
-          );
+          await _generateRecurring();
           ref.invalidate(transactionsProvider);
           ref.invalidate(recurringRulesProvider);
         } else {
@@ -294,6 +301,17 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _generateRecurring() async {
+    await RecurringTransactionService.generatePending(
+      txRepo: ref.read(transactionRepositoryProvider),
+      ruleRepo: ref.read(recurringRuleRepositoryProvider),
+      accountRepo: ref.read(accountRepositoryProvider),
+      budgetRepo: ref.read(budgetRepositoryProvider),
+      settingsRepo: ref.read(settingsRepositoryProvider),
+    );
+    ref.invalidate(currentBudgetProvider);
   }
 
   Future<void> _showEditScopeDialog({
@@ -391,6 +409,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           );
           await ruleRepo.update(updatedRule);
           await ruleRepo.deleteFutureOccurrences(ruleUuid, thisDate);
+          // Recreate them with the new values right away.
+          await _generateRecurring();
           ref.invalidate(recurringRulesProvider);
         }
         ref.invalidate(transactionsProvider);
